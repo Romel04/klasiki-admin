@@ -3,6 +3,7 @@
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
+import { StagedImagesField, type StagedImage } from "@/components/products/staged-images-field";
 import {
   productFormSchema,
   type ProductFormInput,
@@ -30,8 +31,14 @@ import { useCategories } from "@/lib/hooks/use-categories";
 
 interface ProductFormProps {
   defaultValues?: Partial<ProductFormInput>;
-  onSubmit: (values: ProductFormValues) => void;
+  // `variantKeys` are stable keys of the colour rows, in the same order as
+  // values.variants (used to match staged images to the colours they belong to).
+  onSubmit: (values: ProductFormValues, variantKeys: string[]) => void;
   isSubmitting?: boolean;
+  // Only passed on the Add Product page, where images are picked before the
+  // product exists. The edit page uses ProductImagesManager instead.
+  stagedImages?: StagedImage[];
+  onStagedImagesChange?: (next: StagedImage[]) => void;
 }
 
 function sanitizePrice(value: string): string {
@@ -83,6 +90,8 @@ export function ProductForm({
   defaultValues,
   onSubmit,
   isSubmitting,
+  stagedImages,
+  onStagedImagesChange,
 }: ProductFormProps) {
   const router = useRouter();
   const { data: categories, isLoading: isCategoriesLoading } = useCategories();
@@ -106,6 +115,9 @@ export function ProductForm({
       discountPrice: "" as unknown as number | undefined,
       categoryId: "",
       isFeatured: false,
+      isBestSelling: false,
+      isNewArrival: false,
+      isPreorder: false,
       variants: [
         {
           id: `new-${crypto.randomUUID()}`,
@@ -224,7 +236,10 @@ export function ProductForm({
   } = register("discountPrice");
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 max-w-2xl">
+    <form
+      onSubmit={handleSubmit((values) => onSubmit(values, fields.map((f) => f.id)))}
+      className="space-y-6 max-w-2xl"
+    >
       <div className="space-y-1">
         <Label>Product Name</Label>
         <Input {...register("name")} />
@@ -373,12 +388,41 @@ export function ProductForm({
         )}
       </div>
 
-      <div className="flex items-center gap-2">
-        <Switch
-          checked={watch("isFeatured")}
-          onCheckedChange={(checked) => setValue("isFeatured", checked)}
-        />
-        <Label>Show in Featured/Trending section</Label>
+      <div className="space-y-3 rounded-md border border-border p-3">
+        <div className="flex items-center gap-2">
+          <Switch
+            checked={watch("isFeatured")}
+            onCheckedChange={(checked) => setValue("isFeatured", checked)}
+          />
+          <Label>Show in Featured/Trending section</Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <Switch
+            checked={watch("isBestSelling")}
+            onCheckedChange={(checked) => setValue("isBestSelling", checked)}
+          />
+          <Label>Best seller</Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <Switch
+            checked={watch("isNewArrival")}
+            onCheckedChange={(checked) => setValue("isNewArrival", checked)}
+          />
+          <Label>New arrival</Label>
+        </div>
+        <div className="flex items-start gap-2">
+          <Switch
+            checked={watch("isPreorder")}
+            onCheckedChange={(checked) => setValue("isPreorder", checked)}
+          />
+          <div className="space-y-0.5">
+            <Label>Allow pre-order</Label>
+            <p className="text-xs text-muted-foreground">
+              Customers can order this even at zero stock. Pre-orders don&apos;t
+              check or reduce stock, and show up on the Pre-orders page.
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className="space-y-2">
@@ -514,6 +558,14 @@ export function ProductForm({
           <p className="text-xs text-destructive">{errors.variants.message}</p>
         )}
       </div>
+
+      {stagedImages && onStagedImagesChange && (
+        <StagedImagesField
+          variants={fields.map((f, i) => ({ key: f.id, color: watch(`variants.${i}.color`) ?? "" }))}
+          value={stagedImages}
+          onChange={onStagedImagesChange}
+        />
+      )}
 
       <div className="flex gap-2">
         <Button type="submit" disabled={isSubmitting}>

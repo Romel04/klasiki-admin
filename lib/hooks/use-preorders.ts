@@ -1,36 +1,34 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getPreorders, getPreorder, createPreorder, updatePreorderStatus } from "@/lib/api/preorders";
-import type { UpdatePreorderStatusInput } from "@/types/preorder";
+import { useMemo } from "react";
+import { useOrders } from "@/lib/hooks/use-orders";
+import { useProducts } from "@/lib/hooks/use-products";
+import type { Order } from "@/types/order";
 
-export function usePreorders() {
-  return useQuery({ queryKey: ["preorders"], queryFn: getPreorders });
+// There is no separate pre-order resource on the backend: a pre-order is a
+// normal order that contains a product flagged `is_preorder`. This joins the
+// orders list with the products list to find them (order items don't carry
+// the flag themselves).
+export function usePreorderProductIds() {
+  const { data: products } = useProducts();
+  return useMemo(() => new Set((products ?? []).filter((p) => p.isPreorder).map((p) => p.id)), [products]);
 }
 
-export function usePreorder(id: string) {
-  return useQuery({
-    queryKey: ["preorders", id],
-    queryFn: () => getPreorder(id),
-    enabled: !!id,
-  });
+export function isPreorderOrder(order: Order, preorderProductIds: Set<string>): boolean {
+  return order.items.some((i) => preorderProductIds.has(i.productId));
 }
 
-export function useCreatePreorder() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: createPreorder,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["preorders"] });
-    },
-  });
-}
+export function usePreorderOrders() {
+  const ordersQuery = useOrders();
+  const productsQuery = useProducts();
+  const ids = usePreorderProductIds();
 
-export function useUpdatePreorderStatus() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: UpdatePreorderStatusInput }) => updatePreorderStatus(id, data),
-    onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({ queryKey: ["preorders"] });
-      queryClient.invalidateQueries({ queryKey: ["preorders", id] });
-    },
-  });
+  const data = useMemo(
+    () => ordersQuery.data?.filter((o) => isPreorderOrder(o, ids)),
+    [ordersQuery.data, ids],
+  );
+
+  return {
+    data,
+    isPending: ordersQuery.isPending || productsQuery.isPending,
+    error: ordersQuery.error ?? productsQuery.error,
+  };
 }

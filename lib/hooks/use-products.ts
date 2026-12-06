@@ -1,5 +1,14 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getProducts, getProduct, createProduct, updateProduct, deleteProduct } from "@/lib/api/products";
+import {
+  getProducts,
+  getProduct,
+  createProduct,
+  updateProduct,
+  deleteProduct,
+  setProductActive,
+  uploadProductImage,
+  deleteProductImage,
+} from "@/lib/api/products";
 import { useCategories } from "@/lib/hooks/use-categories";
 import type { UpdateProductInput } from "@/types/product";
 
@@ -47,5 +56,33 @@ export function useDeleteProduct() {
   return useMutation({
     mutationFn: deleteProduct,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["products"] }),
+  });
+}
+
+export function useSetProductActive() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, active }: { id: string; active: boolean }) => setProductActive(id, active),
+    onSuccess: (_, { id }) => {
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+      queryClient.invalidateQueries({ queryKey: ["products", id] });
+    },
+  });
+}
+
+export function useUploadProductImage(productId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { file: File; variantId?: string; sortOrder?: number }) =>
+      uploadProductImage(productId, input),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["products", productId] }),
+  });
+}
+
+export function useDeleteProductImage(productId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (imageId: string) => deleteProductImage(productId, imageId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["products", productId] }),
   });
 }

@@ -3,10 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { useCategories, useDeleteCategory } from "@/lib/hooks/use-categories";
+import { useCategories, useDeleteCategory, useSetCategoryActive } from "@/lib/hooks/use-categories";
 import { useProducts } from "@/lib/hooks/use-products";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { TableSkeleton } from "@/components/ui/table-skeleton";
 import {
   Table,
@@ -39,11 +40,34 @@ export default function CategoriesPage() {
   const { data: categories, isPending, error } = useCategories();
   const { data: products } = useProducts();
   const deleteCategory = useDeleteCategory();
+  const setActive = useSetCategoryActive();
+  const [hideTarget, setHideTarget] = useState<{ id: string; name: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{
     id: string;
     name: string;
     isParent: boolean;
   } | null>(null);
+
+  function applyActive(id: string, name: string, active: boolean) {
+    setActive.mutate(
+      { id, active },
+      {
+        onSuccess: () => {
+          if (active) toast.success(`"${name}" is now visible on the storefront`);
+          else toast.error(`"${name}" is now hidden from the storefront`);
+          setHideTarget(null);
+        },
+        onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to update visibility"),
+      },
+    );
+  }
+
+  // Showing is instant; hiding asks first because it also hides every product
+  // in the category.
+  function handleToggle(id: string, name: string, active: boolean) {
+    if (active) applyActive(id, name, true);
+    else setHideTarget({ id, name });
+  }
 
   if (isPending)
     return (
@@ -56,7 +80,7 @@ export default function CategoriesPage() {
           <div className="h-8 w-32 rounded-md bg-muted/70 animate-pulse" />
         </div>
         <TableSkeleton
-          columns={["w-36", "w-24", "w-16", "w-48", "w-20"]}
+          columns={["w-10", "w-36", "w-24", "w-16", "w-48", "w-20"]}
           rows={8}
         />
       </div>
@@ -109,6 +133,7 @@ export default function CategoriesPage() {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead>Visible</TableHead>
               <TableHead className="w-[300px]">Name</TableHead>
               {/* <TableHead>Slug</TableHead> */}
               <TableHead>Type</TableHead>
@@ -142,6 +167,8 @@ export default function CategoriesPage() {
                     onDelete={(id, name, isParent) =>
                       setDeleteTarget({ id, name, isParent })
                     }
+                    onToggle={handleToggle}
+                    togglePending={setActive.isPending}
                   />
                 );
               })
@@ -149,6 +176,32 @@ export default function CategoriesPage() {
           </TableBody>
         </Table>
       </div>
+
+      <AlertDialog
+        open={!!hideTarget}
+        onOpenChange={(open) => {
+          if (!open) setHideTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hide Category</AlertDialogTitle>
+            <AlertDialogDescription>
+              Hide &quot;{hideTarget?.name}&quot; from the storefront? Its products will be hidden
+              from the storefront too. You can show it again any time.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={setActive.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={setActive.isPending}
+              onClick={() => hideTarget && applyActive(hideTarget.id, hideTarget.name, false)}
+            >
+              {setActive.isPending ? "Hiding..." : "Hide"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={!!deleteTarget}
@@ -220,6 +273,8 @@ interface TableRowGroupProps {
   subcategories: import("@/types/category").Category[];
   productCount: number;
   onDelete: (id: string, name: string, isParent: boolean) => void;
+  onToggle: (id: string, name: string, active: boolean) => void;
+  togglePending: boolean;
 }
 
 function TableRowGroup({
@@ -227,11 +282,21 @@ function TableRowGroup({
   subcategories,
   productCount,
   onDelete,
+  onToggle,
+  togglePending,
 }: TableRowGroupProps) {
   return (
     <>
       {/* Parent Row */}
-      <TableRow className="bg-muted/20 font-medium">
+      <TableRow className={`bg-muted/20 font-medium ${parent.isActive === false ? "opacity-60" : ""}`}>
+        <TableCell>
+          <Switch
+            checked={parent.isActive !== false}
+            disabled={togglePending}
+            onCheckedChange={(checked) => onToggle(parent.id, parent.name, checked)}
+            aria-label={parent.isActive === false ? "Show category" : "Hide category"}
+          />
+        </TableCell>
         <TableCell className="font-semibold text-foreground">
           <div className="flex items-center gap-2">
             <HugeiconsIcon
@@ -240,6 +305,7 @@ function TableRowGroup({
               className="text-primary shrink-0"
             />
             <span>{parent.name}</span>
+            {parent.isActive === false && <Badge variant="outline">Hidden</Badge>}
           </div>
         </TableCell>
         {/* <TableCell className="text-xs font-mono text-muted-foreground">
@@ -297,11 +363,20 @@ function TableRowGroup({
 
       {/* Subcategory Rows */}
       {subcategories.map((child) => (
-        <TableRow key={child.id} className="hover:bg-muted/30">
+        <TableRow key={child.id} className={`hover:bg-muted/30 ${child.isActive === false ? "opacity-60" : ""}`}>
+          <TableCell>
+            <Switch
+              checked={child.isActive !== false}
+              disabled={togglePending}
+              onCheckedChange={(checked) => onToggle(child.id, child.name, checked)}
+              aria-label={child.isActive === false ? "Show category" : "Hide category"}
+            />
+          </TableCell>
           <TableCell className="pl-8">
             <div className="flex items-center gap-2 text-sm text-foreground/90">
               <span className="text-muted-foreground/60 select-none">↳</span>
               <span>{child.name}</span>
+              {child.isActive === false && <Badge variant="outline">Hidden</Badge>}
             </div>
           </TableCell>
           {/* <TableCell className="text-xs font-mono text-muted-foreground">

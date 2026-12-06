@@ -12,6 +12,14 @@ export interface ProductVariant {
   discountPrice?: number;
 }
 
+export interface ProductImage {
+  id: string;
+  url: string;
+  // Set when the image belongs to one colour variant; undefined = general image.
+  variantId?: string;
+  sortOrder: number;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -21,6 +29,13 @@ export interface Product {
   categoryId: string;
   categoryName: string;
   isFeatured: boolean;
+  isBestSelling: boolean;
+  isNewArrival: boolean;
+  // Orderable at zero stock; such orders don't check or reduce stock.
+  isPreorder: boolean;
+  // false = hidden from the storefront (still visible here in the admin).
+  isActive: boolean;
+  images: ProductImage[];
   variants: ProductVariant[];
   // The backend's own tracked total (confirmed live: matches the sum of variant
   // stock). Kept separate from `variants` because the /products list endpoint
@@ -30,7 +45,10 @@ export interface Product {
   createdAt: string;
 }
 
-export type CreateProductInput = Omit<Product, "id" | "categoryName" | "createdAt" | "stockQty">;
+export type CreateProductInput = Omit<
+  Product,
+  "id" | "categoryName" | "createdAt" | "stockQty" | "isActive" | "images"
+>;
 
 // removedVariantIds: real backend variant ids that existed on the product before
 // this edit but are no longer in `variants` — the real API path DELETEs these.

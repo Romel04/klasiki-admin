@@ -1,112 +1,66 @@
-import type { ActivityLogEntry } from "@/types/activity-log";
-import { getCurrentUser } from "@/lib/auth/token-store";
+import type { ActivityLogEntry, ActivityLogFilters, ActivityLogPage } from "@/types/activity-log";
+import { apiEnvelope } from "@/lib/api/http";
 
-// ---------------------------------------------------------------------------
-// DEMO DATA ONLY. There is no backend endpoint for activity logs yet — this
-// file exists so the Activity Log page has something real to render instead
-// of another 404. Every entry below is hardcoded, not fetched.
-//
-// When the backend adds real logging (a table like {user_id, action, entity,
-// entity_id, metadata, created_at} written on every mutating request, plus a
-// paginated GET /activity-logs), swap getActivityLogs() below for an
-// apiJson() call and delete FIXED_DEMO_LOGS, the same way every other module
-// here was upgraded once its real endpoint was confirmed.
-// ---------------------------------------------------------------------------
+const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
 
-const now = Date.now();
-const minutesAgo = (m: number) => new Date(now - m * 60_000).toISOString();
+// GET /dashboard/activity-logs — newest first, filterable by date range, user,
+// action and entity. The row shape isn't documented in Swagger, so this reads
+// the likely field names and falls back gracefully (e.g. "User #3" when only
+// a user id comes back). If a column looks empty against live data, check one
+// real row and adjust fromApi below.
+interface ApiLog {
+  id: number | string;
+  user_id?: number | string | null;
+  user?: { id?: number | string; name?: string; role?: string } | null;
+  user_name?: string | null;
+  action: string;
+  entity: string;
+  entity_id?: number | string | null;
+  description?: string | null;
+  details?: string | null;
+  metadata?: Record<string, unknown> | null;
+  created_at: string;
+}
 
-const FIXED_DEMO_LOGS: ActivityLogEntry[] = [
-  {
-    id: "log-1",
-    actorName: "Akanto Chodu",
-    actorRole: "admin",
-    action: "status_changed",
-    entity: "order",
-    entityLabel: "Order #ORD-1042",
-    detail: "Status changed from Confirmed to Shipped",
-    createdAt: minutesAgo(6),
-  },
-  {
-    id: "log-2",
-    actorName: "Akanto Chodu",
-    actorRole: "admin",
-    action: "updated",
-    entity: "product",
-    entityLabel: "Nomad Crossbody — Tan",
-    detail: "Price updated from ৳2,400 to ৳2,600",
-    createdAt: minutesAgo(48),
-  },
-  {
-    id: "log-3",
-    actorName: "Romel",
-    actorRole: "admin",
-    action: "created",
-    entity: "preorder",
-    entityLabel: "Preorder for Farzana Islam",
-    detail: "Added manually — source: Facebook",
-    createdAt: minutesAgo(75),
-  },
-  {
-    id: "log-4",
-    actorName: "Akanto Chodu",
-    actorRole: "admin",
-    action: "created",
-    entity: "user",
-    entityLabel: "Farzana Islam",
-    detail: "New admin account created with role: user",
-    createdAt: minutesAgo(130),
-  },
-  {
-    id: "log-5",
-    actorName: "Romel",
-    actorRole: "admin",
-    action: "logged_in",
-    entity: "auth",
-    entityLabel: "Romel",
-    createdAt: minutesAgo(160),
-  },
-  {
-    id: "log-6",
-    actorName: "Akanto Chodu",
-    actorRole: "admin",
-    action: "deleted",
-    entity: "category",
-    entityLabel: "Seasonal — Winter '25",
-    detail: "Removed empty subcategory",
-    createdAt: minutesAgo(300),
-  },
-  {
-    id: "log-7",
-    actorName: "Akanto Chodu",
-    actorRole: "admin",
-    action: "updated",
-    entity: "order",
-    entityLabel: "Order #ORD-1038",
-    detail: "Added admin note",
-    createdAt: minutesAgo(430),
-  },
-];
+function fromApi(l: ApiLog): ActivityLogEntry {
+  const actorId = l.user_id ?? l.user?.id;
+  const detail =
+    l.description ??
+    l.details ??
+    (l.metadata && Object.keys(l.metadata).length > 0 ? JSON.stringify(l.metadata) : undefined);
 
-export async function getActivityLogs(): Promise<ActivityLogEntry[]> {
-  // Slot today's actual signed-in admin into the most recent "logged in"
-  // entry so the page feels real for whoever is looking at it right now,
-  // rather than always showing the same hardcoded name.
-  const me = getCurrentUser();
-  const logs = me
-    ? [
-        {
-          id: "log-0",
-          actorName: me.name,
-          actorRole: me.role,
-          action: "logged_in" as const,
-          entity: "auth" as const,
-          entityLabel: me.name,
-          createdAt: minutesAgo(1),
-        },
-        ...FIXED_DEMO_LOGS,
-      ]
-    : FIXED_DEMO_LOGS;
+  return {
+    id: String(l.id),
+    actorId: actorId != null ? String(actorId) : undefined,
+    actorName: l.user?.name ?? l.user_name ?? (actorId != null ? `User #${actorId}` : "System"),
+    actorRole: l.user?.role,
+    action: l.action,
+    entity: l.entity,
+    entityId: l.entity_id != null ? String(l.entity_id) : undefined,
+    detail: detail ?? undefined,
+    createdAt: l.created_at,
+  };
+}
 
-  return logs;
+export async function getActivityLogs(filters: ActivityLogFilters): Promise<ActivityLogPage> {
+  if (USE_MOCKS) return { entries: [], total: 0, page: 1, totalPages: 1 };
+
+  const params = new URLSearchParams({ page: String(filters.page), limit: String(filters.limit) });
+  if (filters.from) params.set("from", filters.from);
+  if (filters.to) params.set("to", filters.to);
+  if (filters.entity) params.set("entity", filters.entity);
+  if (filters.action) params.set("action", filters.action);
+
+  const env = await apiEnvelope<ApiLog[]>(
+    `/dashboard/activity-logs?${params}`,
+    {},
+    "Failed to fetch activity log",
+  );
+  const rows = Array.isArray(env.data) ? env.data : [];
+  return {
+    entries: rows.map(fromApi),
+    total: env.pagination?.total ?? rows.length,
+    page: env.pagination?.page ?? filters.page,
+    totalPages: env.pagination?.totalPages ?? 1,
+  };
 }

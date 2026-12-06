@@ -1,10 +1,13 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useOrders, useUpdateOrderStatus } from "@/lib/hooks/use-orders";
 import { OrderStatusBadge } from "@/components/orders/order-status-badge";
+import { Badge } from "@/components/ui/badge";
+import { isPreorderOrder, usePreorderProductIds } from "@/lib/hooks/use-preorders";
 import { Button } from "@/components/ui/button";
 import { TableSkeleton } from "@/components/ui/table-skeleton";
 import {
@@ -30,6 +33,16 @@ export default function OrdersPage() {
   const router = useRouter();
   const { data: orders, isPending, error } = useOrders();
   const updateStatus = useUpdateOrderStatus();
+  const preorderProductIds = usePreorderProductIds();
+  const [statusFilter, setStatusFilter] = useState<"all" | OrderStatus>("all");
+
+  const shown = useMemo(
+    () =>
+      [...(orders ?? [])]
+        .filter((o) => statusFilter === "all" || o.status === statusFilter)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [orders, statusFilter],
+  );
 
   if (isPending)
     return (
@@ -74,6 +87,25 @@ export default function OrdersPage() {
         </Link>
       </div>
 
+      <div className="flex items-center gap-2">
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as "all" | OrderStatus)}
+          aria-label="Filter by status"
+          className="h-9 rounded-md border border-input bg-input/20 px-2 text-sm capitalize outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+        >
+          <option value="all">All statuses</option>
+          {ORDER_STATUSES.map((st) => (
+            <option key={st} value={st}>
+              {st}
+            </option>
+          ))}
+        </select>
+        <span className="text-xs text-muted-foreground">
+          {shown.length} of {orders?.length ?? 0}
+        </span>
+      </div>
+
       <div className="bg-card border border-border rounded-md">
         <Table>
           <TableHeader>
@@ -87,10 +119,13 @@ export default function OrdersPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {orders?.map((order) => (
+            {shown.map((order) => (
               <TableRow key={order.id}>
                 <TableCell>
-                  <div className="font-medium">{order.customerName}</div>
+                  <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                    {order.customerName}
+                    {isPreorderOrder(order, preorderProductIds) && <Badge variant="secondary">Pre-order</Badge>}
+                  </div>
                   <div className="text-xs text-muted-foreground">
                     {order.customerPhone}
                   </div>

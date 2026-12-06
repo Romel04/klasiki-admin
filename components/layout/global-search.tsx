@@ -21,7 +21,6 @@ import {
 import { useProducts } from "@/lib/hooks/use-products";
 import { useOrders } from "@/lib/hooks/use-orders";
 import { useCategories } from "@/lib/hooks/use-categories";
-import { usePreorders } from "@/lib/hooks/use-preorders";
 import { useUsers } from "@/lib/hooks/use-users";
 import { Badge } from "@/components/ui/badge";
 
@@ -32,7 +31,6 @@ interface SearchResultItem {
     | "products"
     | "orders"
     | "categories"
-    | "preorders"
     | "users";
   groupTitle: string;
   title: string;
@@ -82,7 +80,6 @@ export function GlobalSearch() {
   const { data: products = [] } = useProducts();
   const { data: orders = [] } = useOrders();
   const { data: categories = [] } = useCategories();
-  const { data: preorders = [] } = usePreorders();
   const { data: users = [] } = useUsers();
 
   useEffect(() => {
@@ -254,14 +251,8 @@ export function GlobalSearch() {
       {
         name: "Pre-orders",
         href: "/preorders",
-        desc: "Backordered and advance purchases",
+        desc: "Orders that include pre-order products",
         icon: ShoppingCartAdd01Icon,
-      },
-      {
-        name: "New Pre-order",
-        href: "/preorders/new",
-        desc: "Create a preorder for upcoming stock",
-        icon: PlusSignIcon,
       },
       {
         name: "Users & Admins",
@@ -272,7 +263,7 @@ export function GlobalSearch() {
       {
         name: "Activity Log",
         href: "/activity-log",
-        desc: "Recent actions taken by admins (demo)",
+        desc: "Recent actions taken by admins",
         icon: Clock01Icon,
       },
       {
@@ -414,33 +405,7 @@ export function GlobalSearch() {
       }
     });
 
-    // 5. Search Pre-orders (id, customer name, phone, items)
-    preorders.forEach((po) => {
-      const idMatch = po.id.toLowerCase().includes(q);
-      const nameMatch = po.customerName?.toLowerCase().includes(q);
-      const phoneMatch = po.customerPhone?.includes(q);
-      const matchingItem = po.items?.find((i) =>
-        i.productName.toLowerCase().includes(q),
-      );
-
-      if (idMatch || nameMatch || phoneMatch || matchingItem) {
-        items.push({
-          id: `preorder-${po.id}`,
-          category: "preorders",
-          groupTitle: "Pre-orders",
-          title: `Pre-order #${po.id.slice(0, 8)} • ${po.customerName}`,
-          subtitle: matchingItem
-            ? `Contains "${matchingItem.productName}" • ৳${po.total.toLocaleString()}`
-            : `৳${po.total.toLocaleString()} • ${po.customerPhone}`,
-          badge: po.status.toUpperCase(),
-          badgeVariant: "secondary",
-          href: `/preorders/${po.id}`,
-          icon: ShoppingCartAdd01Icon,
-        });
-      }
-    });
-
-    // 6. Search Users (name, email, role)
+    // 5. Search Users (name, email, role)
     users.forEach((u) => {
       const nameMatch = u.name.toLowerCase().includes(q);
       const emailMatch = u.email.toLowerCase().includes(q);
@@ -462,7 +427,7 @@ export function GlobalSearch() {
     });
 
     return items;
-  }, [query, products, orders, categories, preorders, users]);
+  }, [query, products, orders, categories, users]);
 
   // Reset selected index when results change
   useEffect(() => {

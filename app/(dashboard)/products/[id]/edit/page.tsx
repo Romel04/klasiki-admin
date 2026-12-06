@@ -4,6 +4,7 @@ import { use } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ProductForm } from "@/components/products/product-form";
+import { ProductImagesManager } from "@/components/products/product-images-manager";
 import { useProduct, useUpdateProduct } from "@/lib/hooks/use-products";
 import type { ProductFormValues } from "@/lib/validators/product";
 
@@ -35,6 +36,9 @@ export default function EditProductPage({ params }: EditProductPageProps) {
           discountPrice: values.discountPrice,
           categoryId: values.categoryId,
           isFeatured: values.isFeatured,
+          isBestSelling: values.isBestSelling,
+          isNewArrival: values.isNewArrival,
+          isPreorder: values.isPreorder,
           variants: values.variants.map((v) => ({
             id: v.id ?? `new-${crypto.randomUUID()}`,
             color: v.color,
@@ -79,6 +83,9 @@ export default function EditProductPage({ params }: EditProductPageProps) {
           discountPrice: product.discountPrice,
           categoryId: product.categoryId,
           isFeatured: product.isFeatured,
+          isBestSelling: product.isBestSelling,
+          isNewArrival: product.isNewArrival,
+          isPreorder: product.isPreorder,
           variants: product.variants.map((v) => ({
             id: v.id,
             color: v.color,
@@ -90,6 +97,7 @@ export default function EditProductPage({ params }: EditProductPageProps) {
         onSubmit={handleSubmit}
         isSubmitting={updateProduct.isPending}
       />
+      <ProductImagesManager product={product} />
     </div>
   );
 }

@@ -1,17 +1,20 @@
-import type { Product, ProductVariant, CreateProductInput, UpdateProductInput } from "@/types/product";
+import type {
+  Product,
+  ProductImage,
+  ProductVariant,
+  CreateProductInput,
+  UpdateProductInput,
+} from "@/types/product";
 import { MOCK_PRODUCTS, setMockProducts, MOCK_CATEGORIES } from "./mock-data";
-import { apiFetch, apiJson } from "@/lib/api/http";
+import { apiFetch, apiJson, apiJsonAll } from "@/lib/api/http";
 
 const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
 
 // --- Real API shapes -------------------------------------------------------
 // Confirmed from Swagger: product_variants has id, product_id, name, attributes
 // (JSONB), price, discount_price, stock_qty, is_active, created_at, updated_at.
-// Variants are sub-resources: POST /products/{id}/variants is confirmed in
-// Swagger. PATCH/DELETE at /products/{id}/variants/{variantId} are NOT yet
-// confirmed against Swagger — they're assumed here to mirror the top-level
-// /products/{id} pattern. Please check Swagger and adjust the two call sites
-// below (updateProductVariant / deleteProductVariant) if the real paths differ.
+// Variants are sub-resources: POST /products/{id}/variants, and PATCH/DELETE
+// /products/{id}/variants/{variantId} (all confirmed).
 
 interface ApiVariant {
   id: number;
@@ -24,6 +27,13 @@ interface ApiVariant {
   is_active: boolean;
 }
 
+interface ApiImage {
+  id: number | string;
+  image_url: string;
+  product_variant_id?: number | string | null;
+  sort_order?: number | null;
+}
+
 interface ApiProduct {
   id: string;
   name: string;
@@ -33,6 +43,11 @@ interface ApiProduct {
   category_id: string;
   category?: { id: number; name: string };
   is_featured: boolean;
+  is_best_selling?: boolean;
+  is_new_arrival?: boolean;
+  is_preorder?: boolean;
+  is_active?: boolean;
+  images?: ApiImage[];
   stock_qty: number;
   // Field name for the nested variant list on GET isn't confirmed against a
   // live response yet — checking both common shapes defensively.
@@ -98,6 +113,18 @@ function fromApiProduct(p: ApiProduct, variantsOverride?: ApiVariant[]): Product
     categoryId: String(p.category_id),
     categoryName: p.category?.name ?? "Uncategorized",
     isFeatured: p.is_featured,
+    isBestSelling: p.is_best_selling ?? false,
+    isNewArrival: p.is_new_arrival ?? false,
+    isPreorder: p.is_preorder ?? false,
+    isActive: p.is_active ?? true,
+    images: (p.images ?? [])
+      .map<ProductImage>((i) => ({
+        id: String(i.id),
+        url: i.image_url,
+        variantId: i.product_variant_id != null ? String(i.product_variant_id) : undefined,
+        sortOrder: i.sort_order ?? 0,
+      }))
+      .sort((a, b) => a.sortOrder - b.sortOrder),
     variants: rawVariants.map(fromApiVariant),
     // Confirmed live and accurate (matched sum of variant stock on creation) —
     // use this rather than summing `variants`, since /products (list) doesn't
@@ -119,6 +146,9 @@ function toProductPayload(data: Partial<CreateProductInput>) {
   }
   if (data.categoryId !== undefined) payload.category_id = Number(data.categoryId);
   if (data.isFeatured !== undefined) payload.is_featured = data.isFeatured;
+  if (data.isBestSelling !== undefined) payload.is_best_selling = data.isBestSelling;
+  if (data.isNewArrival !== undefined) payload.is_new_arrival = data.isNewArrival;
+  if (data.isPreorder !== undefined) payload.is_preorder = data.isPreorder;
   // The base product also carries its own top-level stock_qty per the DTO.
   // Decision: keep it in sync as the sum of variant stock, since for bags
   // stock is tracked per-color, not at the product level. Flag to confirm
@@ -162,7 +192,6 @@ async function createProductVariant(productId: string, v: VariantFormFields): Pr
   );
 }
 
-// Path unconfirmed — see note above ApiVariant.
 async function updateProductVariant(
   productId: string,
   variantId: string,
@@ -179,7 +208,6 @@ async function updateProductVariant(
   );
 }
 
-// Path unconfirmed — see note above ApiVariant.
 async function deleteProductVariant(productId: string, variantId: string): Promise<void> {
   const res = await apiFetch(`/products/${productId}/variants/${variantId}`, { method: "DELETE" });
   if (!res.ok) throw new Error("Failed to delete a removed variant");
@@ -190,7 +218,9 @@ async function deleteProductVariant(productId: string, variantId: string): Promi
 export async function getProducts(): Promise<Product[]> {
   if (USE_MOCKS) return MOCK_PRODUCTS;
 
-  const data = await apiJson<ApiProduct[]>("/products", {}, "Failed to fetch products");
+  // /products paginates (default 20 per page) — walk every page. The admin
+  // token also returns inactive (hidden) products, which is what we want here.
+  const data = await apiJsonAll<ApiProduct>("/products", "Failed to fetch products");
   return data.map((p) => fromApiProduct(p));
 }
 
@@ -213,6 +243,8 @@ export async function createProduct(data: CreateProductInput): Promise<Product> 
       id: crypto.randomUUID(),
       categoryName: matchedCategory ? matchedCategory.name : "Uncategorized",
       stockQty: data.variants.reduce((sum, v) => sum + v.stock, 0),
+      isActive: true,
+      images: [],
       createdAt: new Date().toISOString(),
     };
     setMockProducts([...MOCK_PRODUCTS, newProduct]);
@@ -301,4 +333,48 @@ export async function deleteProduct(id: string): Promise<void> {
 
   const res = await apiFetch(`/products/${id}`, { method: "DELETE" });
   if (!res.ok) throw new Error("Failed to delete product");
+}
+
+// --- Show / hide on the storefront ------------------------------------------
+
+export async function setProductActive(id: string, active: boolean): Promise<void> {
+  if (USE_MOCKS) {
+    setMockProducts(MOCK_PRODUCTS.map((p) => (p.id === id ? { ...p, isActive: active } : p)));
+    return;
+  }
+
+  const res = await apiFetch(`/products/${id}/${active ? "activate" : "deactivate"}`, { method: "PATCH" });
+  if (!res.ok) throw new Error(active ? "Failed to show product" : "Failed to hide product");
+}
+
+// --- Images -------------------------------------------------------------------
+
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+// POST /products/{id}/images/upload (multipart) — the backend sends the file
+// to Cloudinary. `variantId` ties the image to one colour; omit for a general
+// image. Do NOT set Content-Type here: the browser must add the multipart
+// boundary itself.
+export async function uploadProductImage(
+  productId: string,
+  input: { file: File; variantId?: string; sortOrder?: number },
+): Promise<void> {
+  if (USE_MOCKS) throw new Error("Image upload needs the real backend (turn off NEXT_PUBLIC_USE_MOCKS).");
+  if (!ACCEPTED_IMAGE_TYPES.includes(input.file.type)) throw new Error("Use a JPG, PNG or WebP image.");
+  if (input.file.size > MAX_IMAGE_BYTES) throw new Error("Image is larger than 5 MB.");
+
+  const form = new FormData();
+  form.append("file", input.file);
+  if (input.variantId) form.append("product_variant_id", input.variantId);
+  form.append("sort_order", String(input.sortOrder ?? 0));
+
+  const res = await apiFetch(`/products/${productId}/images/upload`, { method: "POST", body: form });
+  if (!res.ok) throw new Error("Failed to upload image");
+}
+
+export async function deleteProductImage(productId: string, imageId: string): Promise<void> {
+  if (USE_MOCKS) throw new Error("Image changes need the real backend (turn off NEXT_PUBLIC_USE_MOCKS).");
+  const res = await apiFetch(`/products/${productId}/images/${imageId}`, { method: "DELETE" });
+  if (!res.ok) throw new Error("Failed to delete image");
 }

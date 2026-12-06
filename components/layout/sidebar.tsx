@@ -12,6 +12,8 @@ import {
   UserGroupIcon,
   Clock01Icon,
   Settings01Icon,
+  Comment01Icon,
+  Location01Icon,
   ShoppingCartAdd01Icon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
@@ -23,6 +25,8 @@ const NAV_ITEMS = [
   { href: "/categories", label: "Categories", icon: Folder01Icon },
   { href: "/orders", label: "Orders", icon: ClipboardIcon },
   { href: "/preorders", label: "Pre-orders", icon: ShoppingCartAdd01Icon },
+  { href: "/reviews", label: "Reviews", icon: Comment01Icon },
+  { href: "/districts", label: "Locations", icon: Location01Icon },
   { href: "/users", label: "Users", icon: UserGroupIcon },
   { href: "/activity-log", label: "Activity Log", icon: Clock01Icon },
   { href: "/settings", label: "Settings", icon: Settings01Icon },

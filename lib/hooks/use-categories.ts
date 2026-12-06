@@ -5,6 +5,7 @@ import {
   createCategory,
   updateCategory,
   deleteCategory,
+  setCategoryActive,
 } from "@/lib/api/categories";
 import type { UpdateCategoryInput } from "@/types/category";
 
@@ -49,6 +50,18 @@ export function useDeleteCategory() {
     mutationFn: deleteCategory,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["categories"] });
+    },
+  });
+}
+
+export function useSetCategoryActive() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, active }: { id: string; active: boolean }) => setCategoryActive(id, active),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["categories"] });
+      // Hiding a category also hides its products.
+      queryClient.invalidateQueries({ queryKey: ["products"] });
     },
   });
 }

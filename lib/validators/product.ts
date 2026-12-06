@@ -33,6 +33,9 @@ export const productFormSchema = z
     discountPrice: optionalPrice,
     categoryId: z.string().min(1, "Please select a category"),
     isFeatured: z.boolean().default(false),
+    isBestSelling: z.boolean().default(false),
+    isNewArrival: z.boolean().default(false),
+    isPreorder: z.boolean().default(false),
     variants: z.array(productVariantSchema).min(1, "Add at least one color variant"),
   })
   .refine(

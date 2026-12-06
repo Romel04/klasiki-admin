@@ -112,3 +112,15 @@ export async function deleteCategory(id: string): Promise<void> {
   const res = await apiFetch(`/categories/${id}`, { method: "DELETE" });
   if (!res.ok) throw new Error("Failed to delete category");
 }
+
+// Hiding a category also hides its products from the storefront (backend
+// behaviour), so the UI warns before deactivating.
+export async function setCategoryActive(id: string, active: boolean): Promise<void> {
+  if (USE_MOCKS) {
+    setMockCategories(MOCK_CATEGORIES.map((c) => (c.id === id ? { ...c, isActive: active } : c)));
+    return;
+  }
+
+  const res = await apiFetch(`/categories/${id}/${active ? "activate" : "deactivate"}`, { method: "PATCH" });
+  if (!res.ok) throw new Error(active ? "Failed to show category" : "Failed to hide category");
+}

@@ -1,7 +1,7 @@
 import type { Order, CreateOrderInput, UpdateOrderStatusInput, OrderSource } from "@/types/order";
 import { ORDER_SOURCES } from "@/types/order";
 import { MOCK_ORDERS, MOCK_DISTRICTS, setMockOrders, MOCK_PRODUCTS } from "./mock-data";
-import { apiJson } from "@/lib/api/http";
+import { apiJson, apiJsonAll } from "@/lib/api/http";
 
 const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
 
@@ -12,8 +12,8 @@ const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS === "true";
 // surprise as productVariants earlier), there's a real order_number and a
 // full money breakdown (subtotal/discount_amount/delivery_charge/total), and
 // a statusHistory array recording every status change with its `note`.
-// Still unconfirmed: the exact status-update endpoint path (guessed
-// PATCH /orders/{id}/status — untested).
+// Endpoints confirmed against Swagger: PATCH /orders/{id}/status and
+// PATCH /orders/{id}/admin-note.
 // ---------------------------------------------------------------------------
 
 // Confirmed: CreateOrderDto has no source/channel field. We prefix
@@ -84,11 +84,6 @@ interface ApiOrder {
   delivery_charge: string;
   total: string;
   special_notes?: string | null;
-  // NOT confirmed against Swagger — the Order entity/DTOs we've seen so far
-  // have no admin-only note field at all. This is a guessed column name for
-  // when the backend adds one; until then updateOrderAdminNote() below will
-  // 404/fail against the real API. Ask the backend dev to add an
-  // `admin_note` (text, nullable) column + a way to PATCH it.
   admin_note?: string | null;
   cancellation_reason?: string | null;
   status: Order["status"];
@@ -157,7 +152,9 @@ function toCreatePayload(data: CreateOrderInput) {
 export async function getOrders(): Promise<Order[]> {
   if (USE_MOCKS) return MOCK_ORDERS;
 
-  const data = await apiJson<ApiOrder[]>("/orders", {}, "Failed to fetch orders");
+  // /orders paginates (default 20 per page) — walk every page so the list,
+  // dashboard numbers and search all see every order.
+  const data = await apiJsonAll<ApiOrder>("/orders", "Failed to fetch orders");
   return data.map(fromApiOrder);
 }
 
@@ -223,9 +220,6 @@ export async function createOrder(data: CreateOrderInput): Promise<Order> {
   return fromApiOrder(created);
 }
 
-// Endpoint path NOT confirmed yet — guessed as a dedicated status
-// sub-resource matching the DTO's name. If this 404s, it's very likely just
-// PATCH /orders/{id} instead — check Swagger's Orders paths list.
 export async function updateOrderStatus(id: string, data: UpdateOrderStatusInput): Promise<Order> {
   if (USE_MOCKS) {
     const index = MOCK_ORDERS.findIndex((o) => o.id === id);
@@ -253,14 +247,8 @@ export async function updateOrderStatus(id: string, data: UpdateOrderStatusInput
   return fromApiOrder(updated);
 }
 
-// NOT CONFIRMED against Swagger — there is currently no known backend field
-// or endpoint for a private admin-only note on an order (the only "note" the
-// backend has is the status-change note, which lands in statusHistory and
-// may be customer-visible via order tracking). This guesses a generic
-// PATCH /orders/{id} with an `admin_note` field. Until the backend adds a
-// real column + accepts this on the update endpoint, this call will fail
-// against the live API — flag to your backend friend and adjust the path/
-// field name here once confirmed.
+// PATCH /orders/{id}/admin-note — internal note, never shown to customers.
+// Send an empty string to clear it.
 export async function updateOrderAdminNote(id: string, adminNote: string): Promise<Order> {
   if (USE_MOCKS) {
     const index = MOCK_ORDERS.findIndex((o) => o.id === id);
@@ -273,7 +261,7 @@ export async function updateOrderAdminNote(id: string, adminNote: string): Promi
   }
 
   const updated = await apiJson<ApiOrder>(
-    `/orders/${id}`,
+    `/orders/${id}/admin-note`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },

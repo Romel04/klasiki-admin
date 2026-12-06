@@ -71,3 +71,41 @@ export async function apiJson<T>(
   const json: ApiEnvelope<T> = await res.json();
   return json.data;
 }
+
+// Returns the full envelope (use when you need `pagination`).
+export async function apiEnvelope<T>(
+  path: string,
+  init: RequestInit = {},
+  errorMessage = "Request failed",
+): Promise<ApiEnvelope<T>> {
+  const res = await apiFetch(path, init);
+  if (!res.ok) throw new Error(errorMessage);
+  return res.json();
+}
+
+// List endpoints paginate (default limit 20), so a single call silently drops
+// everything past the first page. This walks every page and returns them all.
+// Fine for a shop-sized catalogue; switch the page to server-side paging if a
+// list ever grows into the thousands.
+export async function apiJsonAll<T>(
+  path: string,
+  errorMessage = "Request failed",
+  pageSize = 100,
+  maxPages = 50,
+): Promise<T[]> {
+  const sep = path.includes("?") ? "&" : "?";
+  const all: T[] = [];
+  let page = 1;
+  let totalPages = 1;
+  do {
+    const env = await apiEnvelope<T[]>(`${path}${sep}page=${page}&limit=${pageSize}`, {}, errorMessage);
+    const rows = Array.isArray(env.data) ? env.data : [];
+    all.push(...rows);
+    totalPages = env.pagination?.totalPages ?? 1;
+    // Stop early if the server returned nothing, so a bad pagination block
+    // can never loop forever.
+    if (rows.length === 0) break;
+    page += 1;
+  } while (page <= totalPages && page <= maxPages);
+  return all;
+}

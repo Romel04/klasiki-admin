@@ -1,4 +1,4 @@
-// Confirmed from Swagger UpdateOrderStatusDto: exactly these 5 values, no
+// Confirmed from Swagger UpdateOrderStatusDto: exactly these 6 values, no
 // separate "processing" step.
 export const ORDER_STATUSES = [
   "pending",
@@ -6,6 +6,7 @@ export const ORDER_STATUSES = [
   "shipped",
   "delivered",
   "cancelled",
+  "failed",
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
@@ -50,8 +51,8 @@ export interface Order {
   cancellationReason?: string;
   // Internal-only note for admins (e.g. "this order is from the Sept 12
   // shipment"). Never shown to the customer or on the storefront — only on
-  // this order's detail page. NOT a confirmed backend field yet — see the
-  // note above updateOrderAdminNote in lib/api/orders.ts.
+  // this order's detail page. Saved via
+  // PATCH /orders/{id}/admin-note.
   adminNote?: string;
   items: OrderItem[];
   total: number;

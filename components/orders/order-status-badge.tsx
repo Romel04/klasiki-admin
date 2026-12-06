@@ -7,6 +7,7 @@ const LABELS: Record<OrderStatus, string> = {
   shipped: "Shipped",
   delivered: "Delivered",
   cancelled: "Cancelled",
+  failed: "Failed",
 };
 
 // "outline"/"secondary"/"destructive"/"default" — matches the Badge variants
@@ -20,6 +21,7 @@ const VARIANTS: Record<
   shipped: "secondary",
   delivered: "default",
   cancelled: "destructive",
+  failed: "destructive",
 };
 
 export function OrderStatusBadge({ status }: { status: OrderStatus }) {

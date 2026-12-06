@@ -1,7 +1,5 @@
-// Confirmed from Swagger: GET /districts/{id} and GET /districts/{id}/thanas
-// exist and are public. A plain GET /districts (list-all) is ASSUMED to
-// follow the same convention as categories/products but wasn't directly
-// visible in the paths list shared so far — worth a quick confirm.
+// Confirmed from Swagger: GET /districts, GET /districts/{id} and
+// GET /districts/{id}/thanas are public; create/update/delete are admin-only.
 export interface District {
   id: string;
   name: string;
