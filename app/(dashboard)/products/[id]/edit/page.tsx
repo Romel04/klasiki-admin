@@ -72,32 +72,30 @@ export default function EditProductPage({ params }: EditProductPageProps) {
   }
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-lg font-semibold">Edit Product</h1>
-      <ProductForm
-        key={product.id}
-        defaultValues={{
-          name: product.name,
-          description: product.description,
-          price: product.price,
-          discountPrice: product.discountPrice,
-          categoryId: product.categoryId,
-          isFeatured: product.isFeatured,
-          isBestSelling: product.isBestSelling,
-          isNewArrival: product.isNewArrival,
-          isPreorder: product.isPreorder,
-          variants: product.variants.map((v) => ({
-            id: v.id,
-            color: v.color,
-            stock: v.stock,
-            price: v.price,
-            discountPrice: v.discountPrice,
-          })),
-        }}
-        onSubmit={handleSubmit}
-        isSubmitting={updateProduct.isPending}
-      />
-      <ProductImagesManager product={product} />
-    </div>
+    <ProductForm
+      key={product.id}
+      title="Edit Product"
+      defaultValues={{
+        name: product.name,
+        description: product.description,
+        price: product.price,
+        discountPrice: product.discountPrice,
+        categoryId: product.categoryId,
+        isFeatured: product.isFeatured,
+        isBestSelling: product.isBestSelling,
+        isNewArrival: product.isNewArrival,
+        isPreorder: product.isPreorder,
+        variants: product.variants.map((v) => ({
+          id: v.id,
+          color: v.color,
+          stock: v.stock,
+          price: v.price,
+          discountPrice: v.discountPrice,
+        })),
+      }}
+      onSubmit={handleSubmit}
+      isSubmitting={updateProduct.isPending}
+      mediaSlot={<ProductImagesManager product={product} />}
+    />
   );
 }

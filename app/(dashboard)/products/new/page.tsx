@@ -91,14 +91,12 @@ export default function NewProductPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-lg font-semibold">Add Product</h1>
-      <ProductForm
-        onSubmit={handleSubmit}
-        isSubmitting={createProduct.isPending || uploading}
-        stagedImages={stagedImages}
-        onStagedImagesChange={setStagedImages}
-      />
-    </div>
+    <ProductForm
+      title="Add Product"
+      onSubmit={handleSubmit}
+      isSubmitting={createProduct.isPending || uploading}
+      stagedImages={stagedImages}
+      onStagedImagesChange={setStagedImages}
+    />
   );
 }

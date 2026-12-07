@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { useProducts, useDeleteProduct, useSetProductActive } from "@/lib/hooks/use-products";
+import { useProducts, useProduct, useDeleteProduct, useSetProductActive } from "@/lib/hooks/use-products";
 import type { Product } from "@/types/product";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -34,12 +34,40 @@ import {
   PlusSignIcon,
   Delete02Icon,
   PencilEdit01Icon,
+  Search01Icon,
+  PackageIcon,
 } from "@hugeicons/core-free-icons";
 
 type SortKey = "newest" | "name" | "price-asc" | "price-desc" | "stock-asc" | "stock-desc";
+type QuickFilter = "all" | "out-of-stock" | "preorder" | "featured";
 
 const selectClass =
-  "h-9 rounded-md border border-input bg-input/20 px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30";
+  "h-9 rounded-md border border-input bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30";
+
+function ProductThumbnail({ product }: { product: Product }) {
+  const inlineUrl = product.images?.[0]?.url;
+  const { data: detail } = useProduct(inlineUrl ? "" : product.id);
+  const thumbUrl = inlineUrl ?? detail?.images?.[0]?.url;
+
+  return (
+    <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted">
+      {thumbUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={thumbUrl}
+          alt={product.name}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <HugeiconsIcon
+          icon={PackageIcon}
+          size={16}
+          className="text-muted-foreground"
+        />
+      )}
+    </div>
+  );
+}
 
 export default function ProductsPage() {
   const { data: products, isPending, error } = useProducts();
@@ -48,6 +76,7 @@ export default function ProductsPage() {
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [search, setSearch] = useState("");
   const [visibility, setVisibility] = useState<"all" | "visible" | "hidden">("all");
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
   const [sort, setSort] = useState<SortKey>("newest");
 
   // The backend list has no sort or price-range parameters, so sorting and
@@ -57,6 +86,9 @@ export default function ProductsPage() {
     const filtered = (products ?? []).filter((p) => {
       if (visibility === "visible" && !p.isActive) return false;
       if (visibility === "hidden" && p.isActive) return false;
+      if (quickFilter === "out-of-stock" && (p.stockQty !== 0 || p.isPreorder)) return false;
+      if (quickFilter === "preorder" && !p.isPreorder) return false;
+      if (quickFilter === "featured" && !p.isFeatured) return false;
       if (q && !`${p.name} ${p.categoryName}`.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -77,7 +109,7 @@ export default function ProductsPage() {
           return b.createdAt.localeCompare(a.createdAt);
       }
     });
-  }, [products, search, visibility, sort]);
+  }, [products, search, visibility, quickFilter, sort]);
 
   function toggleActive(product: Product, active: boolean) {
     setActive.mutate(
@@ -108,10 +140,17 @@ export default function ProductsPage() {
   if (error)
     return <p className="text-sm text-destructive">Failed to load products.</p>;
 
+  const totalCount = products?.length ?? 0;
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold">Products</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-xl font-semibold tracking-tight">Products</h1>
+          <span className="text-xs text-muted-foreground">
+            {totalCount} {totalCount === 1 ? "Product" : "Products"}
+          </span>
+        </div>
         <Link href="/products/new">
           <Button size="sm">
             <HugeiconsIcon icon={PlusSignIcon} size={16} />
@@ -121,12 +160,19 @@ export default function ProductsPage() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search name or category"
-          className="w-56"
-        />
+        <div className="relative w-56">
+          <HugeiconsIcon
+            icon={Search01Icon}
+            size={15}
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search name or category"
+            className="h-9 bg-card pl-8"
+          />
+        </div>
         <select
           value={visibility}
           onChange={(e) => setVisibility(e.target.value as typeof visibility)}
@@ -150,16 +196,66 @@ export default function ProductsPage() {
           <option value="stock-asc">Stock: low to high</option>
           <option value="stock-desc">Stock: high to low</option>
         </select>
-        <span className="text-xs text-muted-foreground">
-          {shown.length} of {products?.length ?? 0}
-        </span>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setQuickFilter("all")}
+            className={`h-7 rounded-full border px-3 text-xs font-medium transition-colors ${
+              quickFilter === "all"
+                ? "border-foreground/40 bg-card text-foreground shadow-2xs"
+                : "border-transparent bg-muted/80 text-muted-foreground hover:bg-muted"
+            }`}
+          >
+            All ({totalCount})
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setQuickFilter((prev) => (prev === "out-of-stock" ? "all" : "out-of-stock"))
+            }
+            className={`h-7 rounded-full border px-3 text-xs font-medium transition-colors ${
+              quickFilter === "out-of-stock"
+                ? "border-destructive/40 bg-destructive/15 text-destructive"
+                : "border-transparent bg-destructive/10 text-destructive/80 hover:bg-destructive/15"
+            }`}
+          >
+            Out of stock
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setQuickFilter((prev) => (prev === "preorder" ? "all" : "preorder"))
+            }
+            className={`h-7 rounded-full border px-3 text-xs font-medium transition-colors ${
+              quickFilter === "preorder"
+                ? "border-foreground/30 bg-muted text-foreground"
+                : "border-transparent bg-muted/80 text-muted-foreground hover:bg-muted"
+            }`}
+          >
+            Pre-order
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setQuickFilter((prev) => (prev === "featured" ? "all" : "featured"))
+            }
+            className={`h-7 rounded-full border px-3 text-xs font-medium transition-colors ${
+              quickFilter === "featured"
+                ? "border-primary/40 bg-primary/15 text-primary"
+                : "border-transparent bg-muted/80 text-muted-foreground hover:bg-muted"
+            }`}
+          >
+            Featured
+          </button>
+        </div>
       </div>
 
-      <div className="bg-card border border-border rounded-md">
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Visible</TableHead>
+              <TableHead className="w-16">Visible</TableHead>
               <TableHead>Name</TableHead>
               <TableHead>Category</TableHead>
               <TableHead>Price</TableHead>
@@ -182,13 +278,15 @@ export default function ProductsPage() {
                     />
                   </TableCell>
                   <TableCell className="font-medium">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {product.name}
-                      {!product.isActive && <Badge variant="outline">Hidden</Badge>}
-                      {product.isPreorder && <Badge variant="secondary">Pre-order</Badge>}
+                    <div className="flex items-center gap-3">
+                      <ProductThumbnail product={product} />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>{product.name}</span>
+                        {!product.isActive && <Badge variant="outline">Hidden</Badge>}
+                      </div>
                     </div>
                   </TableCell>
-                  <TableCell>{product.categoryName}</TableCell>
+                  <TableCell className="text-muted-foreground">{product.categoryName}</TableCell>
                   <TableCell>
                     {product.discountPrice ? (
                       <div className="flex items-center gap-1.5">
@@ -204,44 +302,59 @@ export default function ProductsPage() {
                     )}
                   </TableCell>
                   <TableCell>
-                    {totalStock === 0 ? (
-                      product.isPreorder ? (
-                        <span className="text-xs text-muted-foreground">Pre-order only</span>
+                    <div className="flex flex-col items-start gap-1">
+                      {totalStock === 0 ? (
+                        !product.isPreorder && (
+                          <span className="inline-flex items-center rounded-full bg-destructive/12 px-2.5 py-0.5 text-xs font-medium text-destructive">
+                            Out of stock
+                          </span>
+                        )
+                      ) : totalStock < 5 ? (
+                        <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                          {totalStock} left
+                        </span>
                       ) : (
-                        <Badge variant="destructive">Out of stock</Badge>
-                      )
-                    ) : totalStock < 5 ? (
-                      <Badge
-                        variant="outline"
-                        className="text-destructive border-destructive"
-                      >
-                        {totalStock} left
-                      </Badge>
-                    ) : (
-                      totalStock
-                    )}
+                        <span className="inline-flex items-center rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+                          {totalStock}
+                        </span>
+                      )}
+                      {product.isPreorder && (
+                        <Badge variant="secondary">Pre-order</Badge>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell>
-                    {product.isFeatured ? <Badge>Featured</Badge> : "—"}
+                    {product.isFeatured ? (
+                      <div className="flex items-center gap-1.5">
+                        <Badge>Featured</Badge>
+                        <span className="text-sm leading-none text-amber-500" aria-hidden="true">
+                          ★
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
                   </TableCell>
-                  <TableCell className="text-right space-x-2">
-                    <Link href={`/products/${product.id}/edit`}>
-                      <Button size="icon" variant="ghost">
-                        <HugeiconsIcon icon={PencilEdit01Icon} size={16} />
+                  <TableCell className="text-right">
+                    <div className="inline-flex items-center gap-1.5">
+                      <Link href={`/products/${product.id}/edit`}>
+                        <Button size="icon-sm" variant="outline" title="Edit product">
+                          <HugeiconsIcon icon={PencilEdit01Icon} size={15} />
+                        </Button>
+                      </Link>
+                      <Button
+                        size="icon-sm"
+                        variant="outline"
+                        title="Delete product"
+                        onClick={() => setProductToDelete(product)}
+                      >
+                        <HugeiconsIcon
+                          icon={Delete02Icon}
+                          size={15}
+                          className="text-destructive"
+                        />
                       </Button>
-                    </Link>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      title="Delete product"
-                      onClick={() => setProductToDelete(product)}
-                    >
-                      <HugeiconsIcon
-                        icon={Delete02Icon}
-                        size={16}
-                        className="text-destructive"
-                      />
-                    </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               );

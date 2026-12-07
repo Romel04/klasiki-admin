@@ -82,24 +82,22 @@ export function ProductImagesManager({ product }: { product: Product }) {
   }
 
   return (
-    <section className="max-w-2xl space-y-4 border-t border-border pt-6">
+    <section className="space-y-4 rounded-lg border border-border bg-card p-5">
       <div>
-        <h2 className="text-sm font-semibold">Images</h2>
-        <p className="text-xs text-muted-foreground">
-          Upload JPG, PNG or WebP up to 5 MB. Pick a colour to show an image only when that colour is
-          selected on the storefront, or &quot;General&quot; for every colour. Images show in the order
-          they were uploaded (front, side, back…).
+        <h2 className="text-sm font-semibold">Media &amp; Uploads</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          JPG, PNG or WebP up to 5 MB. Pick a colour or &quot;General&quot; for every colour.
         </p>
       </div>
 
-      <div className="space-y-3 rounded-md border border-border p-3">
+      <div className="space-y-3 rounded-md border border-dashed border-border bg-background/40 p-3.5">
         <div className="space-y-1.5">
           <Label htmlFor="image-target">Add to</Label>
           <select
             id="image-target"
             value={target}
             onChange={(e) => setTarget(e.target.value)}
-            className="h-9 w-full rounded-md border border-input bg-input/20 px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             <option value={GENERAL}>General (all colours)</option>
             {savedVariants.map((v) => (
@@ -119,12 +117,12 @@ export function ProductImagesManager({ product }: { product: Product }) {
             multiple
             accept={ACCEPTED_IMAGE_TYPES.join(",")}
             onChange={(e) => pickFiles(e.target.files)}
-            className="block w-full text-xs file:mr-3 file:rounded-md file:border file:border-input file:bg-transparent file:px-3 file:py-1.5 file:text-xs"
+            className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-muted"
           />
         </div>
 
         <Button type="button" size="sm" disabled={busy || files.length === 0} onClick={handleUpload}>
-          {busy ? "Uploading..." : files.length > 1 ? `Upload ${files.length} images` : "Upload image"}
+          {busy ? "Uploading..." : files.length > 1 ? `Upload ${files.length} Images` : "Upload Image"}
         </Button>
       </div>
 
@@ -137,7 +135,7 @@ export function ProductImagesManager({ product }: { product: Product }) {
             {g.images.length === 0 ? (
               <p className="text-xs text-muted-foreground">No images yet.</p>
             ) : (
-              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+              <div className="grid grid-cols-3 gap-2.5">
                 {g.images.map((img) => (
                   <div key={img.id} className="group relative aspect-square overflow-hidden rounded-md border border-border bg-muted">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -149,9 +147,9 @@ export function ProductImagesManager({ product }: { product: Product }) {
                       title="Delete image"
                       disabled={remove.isPending}
                       onClick={() => handleDelete(img.id)}
-                      className="absolute right-1 top-1 size-7"
+                      className="absolute right-1.5 top-1.5 size-6 bg-background/85 backdrop-blur-xs hover:bg-background"
                     >
-                      <HugeiconsIcon icon={Delete02Icon} size={14} className="text-destructive" />
+                      <HugeiconsIcon icon={Delete02Icon} size={13} className="text-destructive" />
                     </Button>
                   </div>
                 ))}

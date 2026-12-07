@@ -69,26 +69,23 @@ export function StagedImagesField({ variants, value, onChange }: Props) {
   ];
 
   return (
-    <div className="space-y-3 rounded-md border border-border p-3">
+    <section className="space-y-4 rounded-lg border border-border bg-card p-5">
       <div>
-        <Label>Images</Label>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Optional now — they upload automatically when you save, or you can add them later from the
-          edit page. JPG, PNG or WebP, up to 5 MB each. Pick a colour to show an image only when that
-          colour is selected.
+        <h2 className="text-sm font-semibold">Media &amp; Uploads</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Optional now — images upload automatically when you save, or you can add them later.
+          JPG, PNG or WebP up to 5 MB each.
         </p>
       </div>
 
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="space-y-3 rounded-md border border-dashed border-border bg-background/40 p-3.5">
         <div className="space-y-1.5">
-          <Label htmlFor="staged-target" className="text-xs">
-            Add to
-          </Label>
+          <Label htmlFor="staged-target">Add to</Label>
           <select
             id="staged-target"
             value={activeTarget}
             onChange={(e) => setTarget(e.target.value)}
-            className="h-9 rounded-md border border-input bg-input/20 px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             {groups.map((g) => (
               <option key={g.key} value={g.key}>
@@ -97,30 +94,40 @@ export function StagedImagesField({ variants, value, onChange }: Props) {
             ))}
           </select>
         </div>
-        <input
-          ref={fileRef}
-          type="file"
-          multiple
-          accept={ACCEPTED_IMAGE_TYPES.join(",")}
-          onChange={(e) => pickFiles(e.target.files)}
-          className="hidden"
-        />
-        <Button type="button" size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
-          Choose images
-        </Button>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="staged-files">Files</Label>
+          <input
+            ref={fileRef}
+            id="staged-files"
+            type="file"
+            multiple
+            accept={ACCEPTED_IMAGE_TYPES.join(",")}
+            onChange={(e) => pickFiles(e.target.files)}
+            className="hidden"
+          />
+          <div className="flex items-center gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
+              Choose Files
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              {value.length === 0 ? "No files chosen" : `${value.length} queued`}
+            </span>
+          </div>
+        </div>
       </div>
 
       {value.length > 0 && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {groups.map((g) => {
-            const imgs = value.filter((i) => (i.target === g.key));
+            const imgs = value.filter((i) => i.target === g.key);
             if (imgs.length === 0) return null;
             return (
-              <div key={g.key} className="space-y-1.5">
+              <div key={g.key} className="space-y-2">
                 <div className="text-xs font-medium">
                   {g.label} <span className="text-muted-foreground">({imgs.length})</span>
                 </div>
-                <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+                <div className="grid grid-cols-3 gap-2.5">
                   {imgs.map((img) => (
                     <div
                       key={img.id}
@@ -134,9 +141,9 @@ export function StagedImagesField({ variants, value, onChange }: Props) {
                         variant="secondary"
                         title="Remove image"
                         onClick={() => removeImage(img.id)}
-                        className="absolute right-1 top-1 size-7"
+                        className="absolute right-1.5 top-1.5 size-6 bg-background/85 backdrop-blur-xs hover:bg-background"
                       >
-                        <HugeiconsIcon icon={Delete02Icon} size={14} className="text-destructive" />
+                        <HugeiconsIcon icon={Delete02Icon} size={13} className="text-destructive" />
                       </Button>
                     </div>
                   ))}
@@ -146,6 +153,6 @@ export function StagedImagesField({ variants, value, onChange }: Props) {
           })}
         </div>
       )}
-    </div>
+    </section>
   );
 }
