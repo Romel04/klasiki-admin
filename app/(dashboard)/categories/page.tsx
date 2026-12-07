@@ -34,6 +34,8 @@ import {
   Delete02Icon,
   PencilEdit01Icon,
   Folder01Icon,
+  ArrowRight01Icon,
+  ArrowDown01Icon,
 } from "@hugeicons/core-free-icons";
 
 export default function CategoriesPage() {
@@ -41,6 +43,7 @@ export default function CategoriesPage() {
   const { data: products } = useProducts();
   const deleteCategory = useDeleteCategory();
   const setActive = useSetCategoryActive();
+  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
   const [hideTarget, setHideTarget] = useState<{ id: string; name: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{
     id: string;
@@ -111,9 +114,29 @@ export default function CategoriesPage() {
     return products.filter((p) => allIds.includes(p.categoryId)).length;
   }
 
+  const parentIdsWithChildren = topLevelCategories
+    .filter((p) => (subcategoryMap.get(p.id)?.length ?? 0) > 0)
+    .map((p) => p.id);
+  const allCollapsed =
+    parentIdsWithChildren.length > 0 &&
+    parentIdsWithChildren.every((id) => collapsedIds.has(id));
+
+  function toggleParent(id: string) {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    setCollapsedIds(allCollapsed ? new Set() : new Set(parentIdsWithChildren));
+  }
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-lg font-semibold">Categories</h1>
           <p className="text-xs text-muted-foreground">
@@ -121,12 +144,23 @@ export default function CategoriesPage() {
             subcategories.
           </p>
         </div>
-        <Link href="/categories/new">
-          <Button size="sm">
-            <HugeiconsIcon icon={PlusSignIcon} size={16} />
-            Add Category
-          </Button>
-        </Link>
+        <div className="flex items-center gap-2">
+          {parentIdsWithChildren.length > 0 && (
+            <Button type="button" size="sm" variant="outline" onClick={toggleAll}>
+              <HugeiconsIcon
+                icon={allCollapsed ? ArrowDown01Icon : ArrowRight01Icon}
+                size={15}
+              />
+              {allCollapsed ? "Expand All" : "Collapse All"}
+            </Button>
+          )}
+          <Link href="/categories/new">
+            <Button size="sm">
+              <HugeiconsIcon icon={PlusSignIcon} size={16} />
+              Add Category
+            </Button>
+          </Link>
+        </div>
       </div>
 
       <div className="bg-card border border-border rounded-md">
@@ -164,6 +198,8 @@ export default function CategoriesPage() {
                     parent={parent}
                     subcategories={children}
                     productCount={productCount}
+                    isCollapsed={collapsedIds.has(parent.id)}
+                    onToggleCollapse={() => toggleParent(parent.id)}
                     onDelete={(id, name, isParent) =>
                       setDeleteTarget({ id, name, isParent })
                     }
@@ -272,6 +308,8 @@ interface TableRowGroupProps {
   parent: import("@/types/category").Category;
   subcategories: import("@/types/category").Category[];
   productCount: number;
+  isCollapsed: boolean;
+  onToggleCollapse: () => void;
   onDelete: (id: string, name: string, isParent: boolean) => void;
   onToggle: (id: string, name: string, active: boolean) => void;
   togglePending: boolean;
@@ -281,6 +319,8 @@ function TableRowGroup({
   parent,
   subcategories,
   productCount,
+  isCollapsed,
+  onToggleCollapse,
   onDelete,
   onToggle,
   togglePending,
@@ -298,7 +338,25 @@ function TableRowGroup({
           />
         </TableCell>
         <TableCell className="font-semibold text-foreground">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            {subcategories.length > 0 ? (
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                onClick={onToggleCollapse}
+                aria-expanded={!isCollapsed}
+                aria-label={isCollapsed ? `Expand ${parent.name}` : `Collapse ${parent.name}`}
+                className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+              >
+                <HugeiconsIcon
+                  icon={isCollapsed ? ArrowRight01Icon : ArrowDown01Icon}
+                  size={14}
+                />
+              </Button>
+            ) : (
+              <span className="inline-block w-6 shrink-0" />
+            )}
             <HugeiconsIcon
               icon={Folder01Icon}
               size={16}
@@ -362,7 +420,8 @@ function TableRowGroup({
       </TableRow>
 
       {/* Subcategory Rows */}
-      {subcategories.map((child) => (
+      {!isCollapsed &&
+        subcategories.map((child) => (
         <TableRow key={child.id} className={`hover:bg-muted/30 ${child.isActive === false ? "opacity-60" : ""}`}>
           <TableCell>
             <Switch

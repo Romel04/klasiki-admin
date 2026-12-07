@@ -34,10 +34,5 @@ export default function NewOrderPage() {
     );
   }
 
-  return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Add Order</h1>
-      <OrderForm onSubmit={handleSubmit} isSubmitting={createOrder.isPending} />
-    </div>
-  );
+  return <OrderForm title="Add Order" onSubmit={handleSubmit} isSubmitting={createOrder.isPending} />;
 }
