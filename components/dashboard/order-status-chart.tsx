@@ -1,6 +1,6 @@
 "use client";
 
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 
 export interface StatusSlice {
   name: string;
@@ -8,22 +8,36 @@ export interface StatusSlice {
   color: string;
 }
 
-export function OrderStatusChart({ data }: { data: StatusSlice[] }) {
+export function OrderStatusChart({ data, loading }: { data: StatusSlice[]; loading?: boolean }) {
   const slices = data.filter((d) => d.value > 0);
+  const total = slices.reduce((sum, s) => sum + s.value, 0);
 
   return (
-    <div className="bg-card border border-border rounded-md p-4 h-64">
-      <div className="text-xs text-muted-foreground mb-2">Order status</div>
-      {slices.length === 0 ? (
-        <div className="flex h-[85%] items-center justify-center text-xs text-muted-foreground">
+    <div className="flex h-full flex-col rounded-xl border border-border bg-card p-5">
+      <div className="text-sm font-semibold">Order status</div>
+      <div className="text-xs text-muted-foreground">All orders, by current status</div>
+
+      {loading ? (
+        <div className="mx-auto mt-4 size-44 animate-pulse rounded-full bg-muted/60" />
+      ) : slices.length === 0 ? (
+        <div className="flex flex-1 items-center justify-center py-10 text-xs text-muted-foreground">
           No orders yet.
         </div>
       ) : (
-        <div className="flex h-[85%] items-center gap-3">
-          <div className="h-full flex-1">
+        <>
+          <div className="relative mx-auto mt-4 h-44 w-44">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={slices} dataKey="value" nameKey="name" innerRadius={40} outerRadius={65}>
+                <Pie
+                  data={slices}
+                  dataKey="value"
+                  nameKey="name"
+                  innerRadius={58}
+                  outerRadius={82}
+                  paddingAngle={slices.length > 1 ? 3 : 0}
+                  cornerRadius={4}
+                  stroke="none"
+                >
                   {slices.map((s) => (
                     <Cell key={s.name} fill={s.color} />
                   ))}
@@ -33,22 +47,30 @@ export function OrderStatusChart({ data }: { data: StatusSlice[] }) {
                     backgroundColor: "var(--card)",
                     border: "1px solid var(--border)",
                     fontSize: 12,
-                    borderRadius: 6,
+                    borderRadius: 10,
                   }}
                 />
               </PieChart>
             </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-2xl font-semibold leading-none">{total}</span>
+              <span className="mt-1 text-[11px] text-muted-foreground">orders</span>
+            </div>
           </div>
-          <ul className="space-y-1 text-xs">
+
+          <ul className="mt-5 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
             {slices.map((s) => (
-              <li key={s.name} className="flex items-center gap-1.5">
-                <span className="size-2 rounded-full" style={{ backgroundColor: s.color }} />
+              <li key={s.name} className="flex items-center gap-2">
+                <span
+                  className="size-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: s.color }}
+                />
                 <span className="capitalize">{s.name}</span>
-                <span className="text-muted-foreground">{s.value}</span>
+                <span className="ml-auto font-medium tabular-nums">{s.value}</span>
               </li>
             ))}
           </ul>
-        </div>
+        </>
       )}
     </div>
   );
