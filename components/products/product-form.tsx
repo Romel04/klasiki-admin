@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState,ReactNode } from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
@@ -27,7 +27,16 @@ import {
 } from "@/components/ui/select";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { PlusSignIcon, Delete02Icon, MinusSignIcon } from "@hugeicons/core-free-icons";
-
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useCategories } from "@/lib/hooks/use-categories";
 
 interface ProductFormProps {
@@ -111,7 +120,7 @@ export function ProductForm({
     watch,
     getValues,
     setValue,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<ProductFormInput, unknown, ProductFormValues>({
     resolver: zodResolver(productFormSchema),
     defaultValues: {
@@ -140,7 +149,18 @@ export function ProductForm({
   const { fields, append, remove } = useFieldArray({
     control,
     name: "variants",
-  });
+  });  const [confirmLeave, setConfirmLeave] = useState(false);
+  const hasUnsaved = isDirty || !!stagedImages?.length;
+
+  // Warns on refresh or tab close while there are unsaved changes.
+  useEffect(() => {
+    if (!hasUnsaved) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [hasUnsaved]);
+
+
 
   const handlePriceKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     // Allow navigation and system shortcuts
@@ -257,25 +277,11 @@ export function ProductForm({
       onSubmit={handleSubmit((values) => onSubmit(values, fields.map((f) => f.id)))}
       className="space-y-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => router.push("/products")}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Saving..." : "Save Product"}
-          </Button>
-        </div>
-      </div>
+    <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         <div className="space-y-5 lg:col-span-7">
-          <section className="space-y-4 rounded-lg border border-border bg-card p-5">
+          <section className="space-y-4 rounded-xl border border-border bg-card p-5">
             <h2 className="text-sm font-semibold">Product Information</h2>
 
             <div className="space-y-1.5">
@@ -363,7 +369,7 @@ export function ProductForm({
               <Label>Category</Label>
               <Select
                 value={watch("categoryId")}
-                onValueChange={(value) => setValue("categoryId", value ?? "")}
+                onValueChange={(value) => setValue("categoryId", value ?? "", { shouldDirty: true })}
                 items={topLevelCategories.map((parent) => ({
                   items: [
                     { value: parent.id, label: `${parent.name} (General)` },
@@ -429,7 +435,7 @@ export function ProductForm({
             </div>
           </section>
 
-          <section className="space-y-3 rounded-lg border border-border bg-card p-5">
+                    <section className="space-y-3 rounded-xl border border-border bg-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold">Color Variants &amp; Stock</h2>
               <Button
@@ -456,7 +462,8 @@ export function ProductForm({
               price above — only fill them in for a color that costs differently.
             </p>
 
-            <div className="grid grid-cols-[1.2fr_1fr_0.9fr_0.9fr_auto] gap-2 px-0.5">
+            {/* Column headings: desktop only */}
+            <div className="hidden gap-2 px-0.5 sm:grid sm:grid-cols-[1.2fr_1fr_0.9fr_0.9fr_auto]">
               <span className="text-[11px] text-muted-foreground">Color</span>
               <span className="text-[11px] text-muted-foreground">Stock</span>
               <span className="text-[11px] text-muted-foreground">Price (৳)</span>
@@ -481,10 +488,15 @@ export function ProductForm({
                 return (
                   <div
                     key={field.id}
-                    className="grid grid-cols-[1.2fr_1fr_0.9fr_0.9fr_auto] items-start gap-2"
+                    className="grid grid-cols-2 items-start gap-2 rounded-lg border border-border p-3 sm:grid-cols-[1.2fr_1fr_0.9fr_0.9fr_auto] sm:border-0 sm:p-0"
                   >
                     <input type="hidden" {...register(`variants.${index}.id`)} />
+
+                    {/* Color */}
                     <div>
+                      <span className="mb-1 block text-[11px] text-muted-foreground sm:hidden">
+                        Color
+                      </span>
                       <Input
                         placeholder="e.g. Tan"
                         {...register(`variants.${index}.color`)}
@@ -495,39 +507,51 @@ export function ProductForm({
                         </p>
                       )}
                     </div>
-                    <div className="flex h-7 items-center overflow-hidden rounded-md border border-input bg-input/20 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30">
-                      <Input
-                        type="number"
-                        min="0"
-                        step="1"
-                        placeholder="0"
-                        className="h-full min-w-0 flex-1 border-0 bg-transparent px-2 text-xs shadow-none focus-visible:ring-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                        {...stockRegister}
-                        onChange={(e) => {
-                          const clean = sanitizeStock(e.target.value);
-                          e.target.value = clean;
-                          onStockChange(e);
-                        }}
-                        onKeyDown={handleStockKeyDown}
-                      />
-                      <button
-                        type="button"
-                        aria-label="Decrease stock"
-                        onClick={() => stepVariantStock(index, -1)}
-                        className="flex h-full w-6 shrink-0 items-center justify-center border-l border-input text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                      >
-                        <HugeiconsIcon icon={MinusSignIcon} size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Increase stock"
-                        onClick={() => stepVariantStock(index, 1)}
-                        className="flex h-full w-6 shrink-0 items-center justify-center border-l border-input text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                      >
-                        <HugeiconsIcon icon={PlusSignIcon} size={12} />
-                      </button>
-                    </div>
+
+                    {/* Stock */}
                     <div>
+                      <span className="mb-1 block text-[11px] text-muted-foreground sm:hidden">
+                        Stock
+                      </span>
+                      <div className="flex h-7 items-center overflow-hidden rounded-md border border-input bg-input/20 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30">
+                        <Input
+                          type="number"
+                          min="0"
+                          step="1"
+                          placeholder="0"
+                          className="h-full min-w-0 flex-1 border-0 bg-transparent px-2 text-xs shadow-none focus-visible:ring-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                          {...stockRegister}
+                          onChange={(e) => {
+                            const clean = sanitizeStock(e.target.value);
+                            e.target.value = clean;
+                            onStockChange(e);
+                          }}
+                          onKeyDown={handleStockKeyDown}
+                        />
+                        <button
+                          type="button"
+                          aria-label="Decrease stock"
+                          onClick={() => stepVariantStock(index, -1)}
+                          className="flex h-full w-6 shrink-0 items-center justify-center border-l border-input text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          <HugeiconsIcon icon={MinusSignIcon} size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Increase stock"
+                          onClick={() => stepVariantStock(index, 1)}
+                          className="flex h-full w-6 shrink-0 items-center justify-center border-l border-input text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          <HugeiconsIcon icon={PlusSignIcon} size={12} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Price */}
+                    <div>
+                      <span className="mb-1 block text-[11px] text-muted-foreground sm:hidden">
+                        Price (৳)
+                      </span>
                       <Input
                         type="number"
                         step="any"
@@ -541,7 +565,12 @@ export function ProductForm({
                         onKeyDown={handlePriceKeyDown}
                       />
                     </div>
+
+                    {/* Discounted price */}
                     <div>
+                      <span className="mb-1 block text-[11px] text-muted-foreground sm:hidden">
+                        Discounted (৳)
+                      </span>
                       <Input
                         type="number"
                         step="any"
@@ -560,10 +589,13 @@ export function ProductForm({
                         </p>
                       )}
                     </div>
+
+                    {/* Delete */}
                     <Button
                       type="button"
                       size="icon"
                       variant="ghost"
+                      className="col-span-2 justify-self-end sm:col-span-1"
                       disabled={fields.length === 1}
                       onClick={() => remove(index)}
                       title="Remove color"
@@ -583,34 +615,34 @@ export function ProductForm({
             )}
           </section>
 
-          <section className="space-y-3.5 rounded-lg border border-border bg-card p-5">
+          <section className="space-y-3.5 rounded-xl border border-border bg-card p-5">
             <h2 className="text-sm font-semibold">Promotion &amp; Visibility</h2>
 
             <div className="flex items-center gap-2.5">
               <Switch
                 checked={watch("isFeatured")}
-                onCheckedChange={(checked) => setValue("isFeatured", checked)}
+                onCheckedChange={(checked) => setValue("isFeatured", checked, { shouldDirty: true })}
               />
               <Label>Show in Featured/Trending section</Label>
             </div>
             <div className="flex items-center gap-2.5">
               <Switch
                 checked={watch("isBestSelling")}
-                onCheckedChange={(checked) => setValue("isBestSelling", checked)}
+                onCheckedChange={(checked) => setValue("isBestSelling",  checked, { shouldDirty: true })}
               />
               <Label>Best seller</Label>
             </div>
             <div className="flex items-center gap-2.5">
               <Switch
                 checked={watch("isNewArrival")}
-                onCheckedChange={(checked) => setValue("isNewArrival", checked)}
+                onCheckedChange={(checked) => setValue("isNewArrival",  checked, { shouldDirty: true })}
               />
               <Label>New arrival</Label>
             </div>
             <div className="flex items-start gap-2.5">
               <Switch
                 checked={watch("isPreorder")}
-                onCheckedChange={(checked) => setValue("isPreorder", checked)}
+                onCheckedChange={(checked) => setValue("isPreorder",  checked, { shouldDirty: true })}
               />
               <div className="space-y-0.5">
                 <Label>Allow pre-order</Label>
@@ -637,6 +669,36 @@ export function ProductForm({
           )}
         </div>
       </div>
+            <div className="sticky bottom-0 z-10 flex items-center justify-end gap-2 rounded-xl border border-border bg-card/95 px-4 py-3 shadow-lg backdrop-blur">
+        {hasUnsaved && (
+          <span className="mr-auto text-xs text-muted-foreground">Unsaved changes</span>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => (hasUnsaved ? setConfirmLeave(true) : router.push("/products"))}
+        >
+          Cancel
+        </Button>
+        <Button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? "Saving..." : "Save Product"}
+        </Button>
+      </div>
+
+      <AlertDialog open={confirmLeave} onOpenChange={setConfirmLeave}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard changes?</AlertDialogTitle>
+            <AlertDialogDescription>Your unsaved changes will be lost.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => router.push("/products")}>
+              Discard
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </form>
   );
 }

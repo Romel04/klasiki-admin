@@ -7,6 +7,7 @@ import { ProductForm } from "@/components/products/product-form";
 import { ProductImagesManager } from "@/components/products/product-images-manager";
 import { useProduct, useUpdateProduct } from "@/lib/hooks/use-products";
 import type { ProductFormValues } from "@/lib/validators/product";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface EditProductPageProps {
   params: Promise<{ id: string }>;
@@ -63,8 +64,19 @@ export default function EditProductPage({ params }: EditProductPageProps) {
     );
   }
 
-  if (isPending) {
-    return <p className="text-sm text-muted-foreground">Loading product...</p>;
+    if (isPending) {
+    return (
+      <div className="space-y-5" aria-busy="true" aria-label="Loading product">
+        <Skeleton className="h-7 w-40" />
+        <div className="grid gap-6 lg:grid-cols-12">
+          <div className="space-y-5 lg:col-span-7">
+            <Skeleton className="h-80 rounded-xl" />
+            <Skeleton className="h-40 rounded-xl" />
+          </div>
+          <Skeleton className="h-64 rounded-xl lg:col-span-5" />
+        </div>
+      </div>
+    );
   }
 
   if (error || !product) {

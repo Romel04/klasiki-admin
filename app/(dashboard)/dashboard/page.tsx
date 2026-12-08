@@ -155,7 +155,7 @@ export default function DashboardPage() {
             value={lowStock}
             hint={`Under ${LOW_STOCK_THRESHOLD} in stock`}
             icon={PackageIcon}
-            href="/products"
+            href="/products?filter=low-stock"
             loading={productsPending}
           />
           <AttentionCard

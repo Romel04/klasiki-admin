@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { useProducts, useProduct, useDeleteProduct, useSetProductActive } from "@/lib/hooks/use-products";
 import type { Product } from "@/types/product";
@@ -39,10 +40,36 @@ import {
 } from "@hugeicons/core-free-icons";
 
 type SortKey = "newest" | "name" | "price-asc" | "price-desc" | "stock-asc" | "stock-desc";
-type QuickFilter = "all" | "out-of-stock" | "preorder" | "featured";
+type QuickFilter = "all" | "low-stock" | "out-of-stock" | "preorder" | "featured";
+
+const LOW_STOCK_THRESHOLD = 5; // keep in sync with the dashboard
+
+const QUICK_FILTERS: { value: QuickFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "low-stock", label: "Low stock" },
+  { value: "out-of-stock", label: "Out of stock" },
+  { value: "preorder", label: "Pre-order" },
+  { value: "featured", label: "Featured" },
+];
+
+// Same rules as the dashboard card for "low-stock", so the two counts agree.
+function matchesQuickFilter(p: Product, filter: QuickFilter) {
+  switch (filter) {
+    case "low-stock":
+      return p.isActive && !p.isPreorder && p.stockQty < LOW_STOCK_THRESHOLD;
+    case "out-of-stock":
+      return p.stockQty === 0 && !p.isPreorder;
+    case "preorder":
+      return p.isPreorder;
+    case "featured":
+      return p.isFeatured;
+    default:
+      return true;
+  }
+}
 
 const selectClass =
-  "h-9 rounded-md border border-input bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30";
+  "h-9 rounded-lg border border-input bg-card px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30";
 
 function ProductThumbnail({ product }: { product: Product }) {
   const inlineUrl = product.images?.[0]?.url;
@@ -69,14 +96,25 @@ function ProductThumbnail({ product }: { product: Product }) {
   );
 }
 
+// useSearchParams needs a Suspense boundary, otherwise `next build` fails.
 export default function ProductsPage() {
+  return (
+    <Suspense>
+      <ProductsView />
+    </Suspense>
+  );
+}
+
+function ProductsView() {
+  const router = useRouter();
+  const param = useSearchParams().get("filter");
+  const quickFilter = QUICK_FILTERS.find((f) => f.value === param)?.value ?? "all";
   const { data: products, isPending, error } = useProducts();
   const deleteProduct = useDeleteProduct();
   const setActive = useSetProductActive();
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [search, setSearch] = useState("");
   const [visibility, setVisibility] = useState<"all" | "visible" | "hidden">("all");
-  const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
   const [sort, setSort] = useState<SortKey>("newest");
 
   // The backend list has no sort or price-range parameters, so sorting and
@@ -86,9 +124,7 @@ export default function ProductsPage() {
     const filtered = (products ?? []).filter((p) => {
       if (visibility === "visible" && !p.isActive) return false;
       if (visibility === "hidden" && p.isActive) return false;
-      if (quickFilter === "out-of-stock" && (p.stockQty !== 0 || p.isPreorder)) return false;
-      if (quickFilter === "preorder" && !p.isPreorder) return false;
-      if (quickFilter === "featured" && !p.isFeatured) return false;
+      if (!matchesQuickFilter(p, quickFilter)) return false;
       if (q && !`${p.name} ${p.categoryName}`.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -110,6 +146,10 @@ export default function ProductsPage() {
       }
     });
   }, [products, search, visibility, quickFilter, sort]);
+
+  function setQuickFilter(filter: QuickFilter) {
+    router.replace(filter === "all" ? "/products" : `/products?filter=${filter}`, { scroll: false });
+  }
 
   function toggleActive(product: Product, active: boolean) {
     setActive.mutate(
@@ -145,11 +185,11 @@ export default function ProductsPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-baseline gap-2.5">
+        <div>
           <h1 className="text-xl font-semibold tracking-tight">Products</h1>
-          <span className="text-xs text-muted-foreground">
-            {totalCount} {totalCount === 1 ? "Product" : "Products"}
-          </span>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            {totalCount} {totalCount === 1 ? "product" : "products"} in the catalog
+          </p>
         </div>
         <Link href="/products/new">
           <Button size="sm">
@@ -198,60 +238,25 @@ export default function ProductsPage() {
         </select>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setQuickFilter("all")}
-            className={`h-7 rounded-full border px-3 text-xs font-medium transition-colors ${
-              quickFilter === "all"
-                ? "border-foreground/40 bg-card text-foreground shadow-2xs"
-                : "border-transparent bg-muted/80 text-muted-foreground hover:bg-muted"
-            }`}
-          >
-            All ({totalCount})
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setQuickFilter((prev) => (prev === "out-of-stock" ? "all" : "out-of-stock"))
-            }
-            className={`h-7 rounded-full border px-3 text-xs font-medium transition-colors ${
-              quickFilter === "out-of-stock"
-                ? "border-destructive/40 bg-destructive/15 text-destructive"
-                : "border-transparent bg-destructive/10 text-destructive/80 hover:bg-destructive/15"
-            }`}
-          >
-            Out of stock
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setQuickFilter((prev) => (prev === "preorder" ? "all" : "preorder"))
-            }
-            className={`h-7 rounded-full border px-3 text-xs font-medium transition-colors ${
-              quickFilter === "preorder"
-                ? "border-foreground/30 bg-muted text-foreground"
-                : "border-transparent bg-muted/80 text-muted-foreground hover:bg-muted"
-            }`}
-          >
-            Pre-order
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setQuickFilter((prev) => (prev === "featured" ? "all" : "featured"))
-            }
-            className={`h-7 rounded-full border px-3 text-xs font-medium transition-colors ${
-              quickFilter === "featured"
-                ? "border-primary/40 bg-primary/15 text-primary"
-                : "border-transparent bg-muted/80 text-muted-foreground hover:bg-muted"
-            }`}
-          >
-            Featured
-          </button>
+          {QUICK_FILTERS.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              aria-pressed={quickFilter === f.value}
+              onClick={() => setQuickFilter(quickFilter === f.value ? "all" : f.value)}
+              className={`h-8 rounded-full border px-3 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${
+                quickFilter === f.value
+                  ? "border-primary/40 bg-primary/15 text-primary"
+                  : "border-border bg-card text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              {f.label} ({(products ?? []).filter((p) => matchesQuickFilter(p, f.value)).length})
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="overflow-hidden rounded-xl border border-border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
@@ -309,7 +314,7 @@ export default function ProductsPage() {
                             Out of stock
                           </span>
                         )
-                      ) : totalStock < 5 ? (
+                      ) : totalStock < LOW_STOCK_THRESHOLD ? (
                         <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-800">
                           {totalStock} left
                         </span>
@@ -359,6 +364,13 @@ export default function ProductsPage() {
                 </TableRow>
               );
             })}
+            {shown.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
+                  No products match these filters.
+                </TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
       </div>
