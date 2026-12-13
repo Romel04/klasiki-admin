@@ -8,6 +8,8 @@ import {
   setProductActive,
   uploadProductImage,
   deleteProductImage,
+  addProductBundle,
+  removeProductBundle,
 } from "@/lib/api/products";
 import { useCategories } from "@/lib/hooks/use-categories";
 import type { UpdateProductInput } from "@/types/product";
@@ -83,6 +85,22 @@ export function useDeleteProductImage(productId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (imageId: string) => deleteProductImage(productId, imageId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["products", productId] }),
+  });
+}
+
+export function useAddProductBundle(productId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (bundledProductId: string) => addProductBundle(productId, bundledProductId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["products", productId] }),
+  });
+}
+
+export function useRemoveProductBundle(productId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (bundledProductId: string) => removeProductBundle(productId, bundledProductId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["products", productId] }),
   });
 }

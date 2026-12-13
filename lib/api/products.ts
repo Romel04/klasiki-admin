@@ -34,6 +34,17 @@ interface ApiImage {
   sort_order?: number | null;
 }
 
+// The Swagger file doesn't describe the bundle response, so this accepts either
+// a join row (with the bundled product's id or object) or the product itself.
+interface ApiBundle {
+  id?: number | string;
+  name?: string;
+  bundled_product_id?: number | string | null;
+  bundledProductId?: number | string | null;
+  bundledProduct?: { id: number | string } | null;
+  bundled_product?: { id: number | string } | null;
+}
+
 interface ApiProduct {
   id: string;
   name: string;
@@ -48,6 +59,9 @@ interface ApiProduct {
   is_preorder?: boolean;
   is_active?: boolean;
   images?: ApiImage[];
+  productBundles?: ApiBundle[];
+  product_bundles?: ApiBundle[];
+  bundles?: ApiBundle[];
   stock_qty: number;
   // Field name for the nested variant list on GET isn't confirmed against a
   // live response yet — checking both common shapes defensively.
@@ -94,6 +108,21 @@ export function getVariantDisplayPrice(
   return baseDiscountPrice ?? basePrice;
 }
 
+function toBundledIds(rows: ApiBundle[] | undefined): string[] | undefined {
+  if (!rows) return undefined;
+  return rows.flatMap((r) => {
+    // `r.id` is only trusted when the row is a product (has a name); on a join
+    // row it would be the pairing's own id, not the product's.
+    const id =
+      r.bundled_product_id ??
+      r.bundledProductId ??
+      r.bundledProduct?.id ??
+      r.bundled_product?.id ??
+      (r.name ? r.id : undefined);
+    return id == null ? [] : [String(id)];
+  });
+}
+
 function fromApiProduct(p: ApiProduct, variantsOverride?: ApiVariant[]): Product {
   const rawVariants = variantsOverride ?? p.productVariants ?? p.variants ?? p.product_variants ?? [];
   const discountNum =
@@ -131,6 +160,7 @@ function fromApiProduct(p: ApiProduct, variantsOverride?: ApiVariant[]): Product
     // return nested variant data at all.
     stockQty: p.stock_qty,
     createdAt: p.created_at,
+    bundledProductIds: toBundledIds(p.productBundles ?? p.product_bundles ?? p.bundles),
   };
 }
 
@@ -377,4 +407,28 @@ export async function deleteProductImage(productId: string, imageId: string): Pr
   if (USE_MOCKS) throw new Error("Image changes need the real backend (turn off NEXT_PUBLIC_USE_MOCKS).");
   const res = await apiFetch(`/products/${productId}/images/${imageId}`, { method: "DELETE" });
   if (!res.ok) throw new Error("Failed to delete image");
+}
+
+// POST /products/{id}/bundles and DELETE /products/{id}/bundles/{bundledProductId}
+export async function addProductBundle(productId: string, bundledProductId: string): Promise<void> {
+  if (USE_MOCKS) throw new Error("Bundles need the real backend (turn off NEXT_PUBLIC_USE_MOCKS).");
+  const res = await apiFetch(`/products/${productId}/bundles`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ bundled_product_id: Number(bundledProductId) }),
+  });
+  if (!res.ok) throw new Error(await readError(res, "Failed to add product to bundle"));
+}
+
+export async function removeProductBundle(productId: string, bundledProductId: string): Promise<void> {
+  if (USE_MOCKS) throw new Error("Bundles need the real backend (turn off NEXT_PUBLIC_USE_MOCKS).");
+  const res = await apiFetch(`/products/${productId}/bundles/${bundledProductId}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await readError(res, "Failed to remove product from bundle"));
+}
+
+// Show the backend's own reason (e.g. "already bundled") when it sends one.
+async function readError(res: Response, fallback: string): Promise<string> {
+  const body = await res.json().catch(() => null);
+  const message = Array.isArray(body?.message) ? body.message.join(", ") : body?.message;
+  return typeof message === "string" && message ? message : fallback;
 }

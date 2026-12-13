@@ -1,6 +1,5 @@
 "use client";
 
-import { useMemo } from "react";
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
@@ -8,18 +7,16 @@ import {
   Clock01Icon,
   PackageIcon,
   Comment01Icon,
+  ShoppingCartAdd01Icon,
 } from "@hugeicons/core-free-icons";
-import { AttentionCard, DeltaBadge, MiniStat } from "@/components/dashboard/stat-card";
-import { RevenueChart, type RevenuePoint } from "@/components/dashboard/revenue-chart";
+import { AttentionCard, MiniStat } from "@/components/dashboard/stat-card";
 import { OrderStatusChart, type StatusSlice } from "@/components/dashboard/order-status-chart";
 import { RecentOrders } from "@/components/dashboard/recent-orders";
 import { useOrders } from "@/lib/hooks/use-orders";
-import { useProducts } from "@/lib/hooks/use-products";
-import { useReviews } from "@/lib/hooks/use-reviews";
+import { useDashboardSummary } from "@/lib/hooks/use-dashboard-summary";
+import { Button } from "@/components/ui/button";
 import { useSessionUser } from "@/lib/hooks/use-session-user";
 import { ORDER_STATUSES, type OrderStatus } from "@/types/order";
-
-const LOW_STOCK_THRESHOLD = 5; // matches the "N left" badge on the Products page
 
 // Distinct colors per status (aligned with the status badges on the Orders page).
 const STATUS_COLORS: Record<OrderStatus, string> = {
@@ -33,10 +30,6 @@ const STATUS_COLORS: Record<OrderStatus, string> = {
 
 const taka = (n: number) => `৳${Math.round(n).toLocaleString()}`;
 
-// % change from prev -> cur; null when there's no baseline to compare with.
-const pctChange = (cur: number, prev: number) =>
-  prev === 0 ? null : ((cur - prev) / prev) * 100;
-
 function greeting() {
   const h = new Date().getHours();
   if (h < 12) return "Good morning";
@@ -47,67 +40,17 @@ function greeting() {
 export default function DashboardPage() {
   const user = useSessionUser();
   const { data: orders, isPending: ordersPending } = useOrders();
-  const { data: products, isPending: productsPending } = useProducts();
-  const { data: reviews, isPending: reviewsPending } = useReviews();
-
-  const stats = useMemo(() => {
-    const allOrders = orders ?? [];
-    const now = new Date();
-    const delivered = allOrders.filter((o) => o.status === "delivered");
-
-    const inMonth = (iso: string, monthsAgo: number) => {
-      const d = new Date(iso);
-      const ref = new Date(now.getFullYear(), now.getMonth() - monthsAgo, 1);
-      return d.getFullYear() === ref.getFullYear() && d.getMonth() === ref.getMonth();
-    };
-
-    const monthOrders = allOrders.filter((o) => inMonth(o.createdAt, 0)).length;
-    const prevMonthOrders = allOrders.filter((o) => inMonth(o.createdAt, 1)).length;
-
-    // Revenue only counts delivered orders, grouped by the date the order was placed.
-    const revenue: RevenuePoint[] = Array.from({ length: 6 }, (_, i) => {
-      const monthsAgo = 5 - i;
-      const d = new Date(now.getFullYear(), now.getMonth() - monthsAgo, 1);
-      const total = delivered
-        .filter((o) => inMonth(o.createdAt, monthsAgo))
-        .reduce((sum, o) => sum + o.total, 0);
-      return { month: d.toLocaleString("en", { month: "short" }), revenue: total };
-    });
-
-    const statusSlices: StatusSlice[] = ORDER_STATUSES.map((s) => ({
-      name: s,
-      value: allOrders.filter((o) => o.status === s).length,
-      color: STATUS_COLORS[s],
-    }));
-
-    const revenueTotal = delivered.reduce((sum, o) => sum + o.total, 0);
-
-    return {
-      revenueTotal,
-      revenueDelta: pctChange(revenue[5].revenue, revenue[4].revenue),
-      deliveredCount: delivered.length,
-      avgOrder: delivered.length ? revenueTotal / delivered.length : 0,
-      itemsSold: delivered.reduce((sum, o) => sum + o.items.reduce((n, i) => n + i.quantity, 0), 0),
-      monthOrders,
-      ordersDelta: pctChange(monthOrders, prevMonthOrders),
-      pending: allOrders.filter((o) => o.status === "pending").length,
-      revenue,
-      statusSlices,
-    };
-  }, [orders]);
-
-  // Pre-order products are meant to sit at zero stock, so they don't count as
-  // "low". Hidden products are ignored too.
-  const lowStock = useMemo(
-    () =>
-      (products ?? []).filter((p) => p.isActive && !p.isPreorder && p.stockQty < LOW_STOCK_THRESHOLD)
-        .length,
-    [products],
-  );
-
-  const pendingReviews = reviews?.filter((r) => !r.isApproved).length ?? 0;
-  const loading = ordersPending || productsPending;
+  // Every number on this page comes from GET /dashboard/summary. The orders
+  // list is only used for the "Recent orders" table.
+  const { data: summary, isPending, error, refetch } = useDashboardSummary();
   const firstName = user?.name?.split(" ")[0];
+
+  const statusSlices: StatusSlice[] = ORDER_STATUSES.map((s) => ({
+    name: s,
+    value: summary?.orders.by_status[s] ?? 0,
+    color: STATUS_COLORS[s],
+  }));
+  const threshold = summary?.meta.low_stock_threshold;
 
   return (
     <div className="space-y-6">
@@ -136,74 +79,123 @@ export default function DashboardPage() {
         </Link>
       </div>
 
-      {/* Needs attention */}
-      <section className="space-y-3">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-          Needs attention
-        </h2>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <AttentionCard
-            label="Pending orders"
-            value={stats.pending}
-            hint="Waiting to be confirmed"
-            icon={Clock01Icon}
-            href="/orders"
-            loading={ordersPending}
-          />
-          <AttentionCard
-            label="Low stock"
-            value={lowStock}
-            hint={`Under ${LOW_STOCK_THRESHOLD} in stock`}
-            icon={PackageIcon}
-            href="/products?filter=low-stock"
-            loading={productsPending}
-          />
-          <AttentionCard
-            label="Reviews to approve"
-            value={pendingReviews}
-            hint="Awaiting moderation"
-            icon={Comment01Icon}
-            href="/reviews"
-            loading={reviewsPending}
-          />
+      {error && !summary ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-card p-5">
+          <p className="text-sm text-destructive">{error.message}</p>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            Try again
+          </Button>
         </div>
-      </section>
-
-      {/* Revenue + status */}
-      <section className="grid gap-3 lg:grid-cols-3">
-        <div className="rounded-xl border border-border bg-card p-5 lg:col-span-2">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <div className="text-sm font-semibold">Revenue</div>
-              <div className="text-xs text-muted-foreground">Delivered orders · last 6 months</div>
+      ) : (
+        <>
+          {/* Needs attention */}
+          <section className="space-y-3">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              Needs attention
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <AttentionCard
+                label="Pending orders"
+                value={summary?.orders.by_status.pending ?? 0}
+                hint="Waiting to be confirmed"
+                icon={Clock01Icon}
+                href="/orders"
+                loading={isPending}
+              />
+              <AttentionCard
+                label="Open pre-orders"
+                value={summary?.orders.open_preorders ?? 0}
+                hint="Still to be fulfilled"
+                icon={ShoppingCartAdd01Icon}
+                href="/preorders"
+                loading={isPending}
+              />
+              <AttentionCard
+                label="Reviews to approve"
+                value={summary?.reviews.pending_approval ?? 0}
+                hint="Awaiting moderation"
+                icon={Comment01Icon}
+                href="/reviews"
+                loading={isPending}
+              />
+              <AttentionCard
+                label="Low-stock products"
+                value={summary?.products.low_stock ?? 0}
+                hint={`Low-stock limit: ${threshold}`}
+                icon={PackageIcon}
+                href="/products?filter=low-stock"
+                loading={isPending}
+              />
+              <AttentionCard
+                label="Out-of-stock products"
+                value={summary?.products.out_of_stock ?? 0}
+                hint="Nothing left to sell"
+                icon={PackageIcon}
+                href="/products?filter=out-of-stock"
+                loading={isPending}
+              />
+              <AttentionCard
+                label="Low-stock colours"
+                value={summary?.variants.low_stock ?? 0}
+                hint={`${summary?.variants.out_of_stock} out of stock`}
+                icon={PackageIcon}
+                href="/products"
+                loading={isPending}
+              />
             </div>
-            {!loading && <DeltaBadge value={stats.revenueDelta} />}
-          </div>
+          </section>
 
-          <div className="mb-4 mt-3">
-            {loading ? (
-              <div className="h-9 w-44 animate-pulse rounded bg-muted" />
-            ) : (
-              <div className="text-3xl font-semibold tracking-tight">{taka(stats.revenueTotal)}</div>
-            )}
-          </div>
+          {/* Revenue + status */}
+          <section className="grid gap-3 lg:grid-cols-3">
+            <div className="rounded-xl border border-border bg-card p-5 lg:col-span-2">
+              <div className="text-sm font-semibold">Revenue this month</div>
+              <div className="text-xs text-muted-foreground">
+                Excludes {summary?.meta.revenue_excludes.join(" and ") ?? "..."} orders
+              </div>
 
-          <RevenueChart data={stats.revenue} loading={loading} />
+              <div className="mb-5 mt-3">
+                {isPending ? (
+                  <div className="h-9 w-44 animate-pulse rounded bg-muted" />
+                ) : (
+                  <div className="text-3xl font-semibold tracking-tight">
+                    {taka(summary?.orders.this_month.revenue ?? 0)}
+                  </div>
+                )}
+              </div>
 
-          <div className="mt-5 grid grid-cols-3 gap-4 border-t border-border pt-4">
-            <MiniStat
-              label="Orders this month"
-              value={String(stats.monthOrders)}
-              delta={stats.ordersDelta}
-              loading={loading}
-            />
-            <MiniStat label="Items sold" value={String(stats.itemsSold)} loading={loading} />
-            <MiniStat label="Avg. order" value={taka(stats.avgOrder)} loading={loading} />
-          </div>
-        </div>
+              <div className="grid grid-cols-3 gap-4 border-t border-border pt-4">
+                <MiniStat
+                  label="Orders this month"
+                  value={String(summary?.orders.this_month.count)}
+                  loading={isPending}
+                />
+                <MiniStat
+                  label="Revenue today"
+                  value={taka(summary?.orders.today.revenue ?? 0)}
+                  loading={isPending}
+                />
+                <MiniStat label="Orders today" value={String(summary?.orders.today.count)} loading={isPending} />
+              </div>
 
-        <OrderStatusChart data={stats.statusSlices} loading={ordersPending} />
-      </section>
+              <div className="mt-5 grid grid-cols-3 gap-4 border-t border-border pt-4">
+                <MiniStat
+                  label="Active products"
+                  value={`${summary?.products.active} of ${summary?.products.total}`}
+                  loading={isPending}
+                />
+                <MiniStat
+                  label="Active categories"
+                  value={`${summary?.categories.active} of ${summary?.categories.total}`}
+                  loading={isPending}
+                />
+                <MiniStat label="Total reviews" value={String(summary?.reviews.total)} loading={isPending} />
+              </div>
+            </div>
+
+            <OrderStatusChart data={statusSlices} total={summary?.orders.total ?? 0} loading={isPending} />
+          </section>
+        </>
+      )}
 
       {/* Recent orders */}
       <RecentOrders orders={orders ?? []} loading={ordersPending} />

@@ -43,11 +43,14 @@ export interface Product {
   // reliable to display as "total stock" on the list page.
   stockQty: number;
   createdAt: string;
+  // Ids of products bundled alongside this one. Only GET /products/{id} returns
+  // this; undefined = the response had no bundle list at all.
+  bundledProductIds?: string[];
 }
 
 export type CreateProductInput = Omit<
   Product,
-  "id" | "categoryName" | "createdAt" | "stockQty" | "isActive" | "images"
+  "id" | "categoryName" | "createdAt" | "stockQty" | "isActive" | "images" | "bundledProductIds"
 >;
 
 // removedVariantIds: real backend variant ids that existed on the product before

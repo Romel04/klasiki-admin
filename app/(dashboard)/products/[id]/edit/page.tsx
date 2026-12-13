@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ProductForm } from "@/components/products/product-form";
 import { ProductImagesManager } from "@/components/products/product-images-manager";
+import { ProductBundlesManager } from "@/components/products/product-bundles-manager";
 import { useProduct, useUpdateProduct } from "@/lib/hooks/use-products";
 import type { ProductFormValues } from "@/lib/validators/product";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -107,7 +108,12 @@ export default function EditProductPage({ params }: EditProductPageProps) {
       }}
       onSubmit={handleSubmit}
       isSubmitting={updateProduct.isPending}
-      mediaSlot={<ProductImagesManager product={product} />}
+      mediaSlot={
+        <div className="space-y-6">
+          <ProductImagesManager product={product} />
+          <ProductBundlesManager product={product} />
+        </div>
+      }
     />
   );
 }

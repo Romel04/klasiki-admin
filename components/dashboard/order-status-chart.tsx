@@ -8,9 +8,16 @@ export interface StatusSlice {
   color: string;
 }
 
-export function OrderStatusChart({ data, loading }: { data: StatusSlice[]; loading?: boolean }) {
+export function OrderStatusChart({
+  data,
+  total,
+  loading,
+}: {
+  data: StatusSlice[];
+  total: number;
+  loading?: boolean;
+}) {
   const slices = data.filter((d) => d.value > 0);
-  const total = slices.reduce((sum, s) => sum + s.value, 0);
 
   return (
     <div className="flex h-full flex-col rounded-xl border border-border bg-card p-5">

@@ -15,6 +15,7 @@ import {
   Comment01Icon,
   Location01Icon,
   ShoppingCartAdd01Icon,
+  Layers01Icon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "./sidebar-context";
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: DashboardSquare01Icon },
   { href: "/products", label: "Products", icon: PackageIcon },
   { href: "/categories", label: "Categories", icon: Folder01Icon },
+  { href: "/bundles", label: "Bundles", icon: Layers01Icon },
   { href: "/orders", label: "Orders", icon: ClipboardIcon },
   { href: "/preorders", label: "Pre-orders", icon: ShoppingCartAdd01Icon },
   { href: "/reviews", label: "Reviews", icon: Comment01Icon },
