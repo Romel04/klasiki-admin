@@ -16,6 +16,7 @@ import {
   Location01Icon,
   ShoppingCartAdd01Icon,
   Layers01Icon,
+  Edit02Icon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "./sidebar-context";
@@ -29,6 +30,7 @@ const NAV_ITEMS = [
   { href: "/preorders", label: "Pre-orders", icon: ShoppingCartAdd01Icon },
   { href: "/reviews", label: "Reviews", icon: Comment01Icon },
   { href: "/districts", label: "Locations", icon: Location01Icon },
+  { href: "/site-content", label: "Site content", icon: Edit02Icon },
   { href: "/users", label: "Users", icon: UserGroupIcon },
   { href: "/activity-log", label: "Activity Log", icon: Clock01Icon },
   { href: "/settings", label: "Settings", icon: Settings01Icon },
